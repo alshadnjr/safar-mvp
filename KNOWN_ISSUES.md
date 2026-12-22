@@ -37,7 +37,7 @@ The CI `audit` job now passes.
 | No input validation: `days` 1-30, `people` 1-50, `budget` ≥ 0, trimmed/length-limited destination, interests | `server/src/validation.js`, routes | `server/test/itinerary.test.js`, `server/test/localExperiences.test.js` (passing) | **Stage 4 (done)** |
 | Invalid itinerary id returns 500 instead of 400 | `server/src/routes/itinerary.js` | `server/test/itinerary.test.js` (400 test, passing) | **Stage 4 (done)** |
 | User text interpolated into Gemini prompt as instructions | `server/src/services/itinerary.js` | `server/test/prompt.test.js` (passing) | **Stage 4 (done)** |
-| CORS open to all origins, no rate limit, unbounded JSON body | `server/src/app.js` | (covered in Stage 5) | Stage 5 |
+| CORS open to all origins, no rate limit, unbounded JSON body | `server/src/app.js` | `server/test/cors.test.js`, `ratelimit.test.js`, `bodylimit.test.js` (passing) | **Stage 5 (done)** |
 | Broken Nominatim `User-Agent` | `server/src/services/localExperiences.js` | (covered in Stage 6) | Stage 6 |
 | Hardcoded API URL in client | `client/src/components/ItineraryForm.jsx` | (covered in Stage 6) | Stage 6 |
 | Destination input missing `type="text"` | `client/src/components/ItineraryForm.jsx` | (covered in Stage 7) | Stage 7 |
