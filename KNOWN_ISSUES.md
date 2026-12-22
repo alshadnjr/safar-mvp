@@ -32,7 +32,7 @@ The CI `audit` job reports these honestly and is expected to fail until Stage 3.
 
 | Finding | Location | Test pinning current behaviour | Fixed in |
 | --- | --- | --- | --- |
-| `GEMINI_API_KEY` read before `dotenv.config()` | `server/src/index.js`, `server/src/services/itinerary.js` | (covered in Stage 2) | Stage 2 |
+| `GEMINI_API_KEY` read before `dotenv.config()` | `server/src/index.js`, `server/src/services/itinerary.js` | `server/test/env.test.js` (regression, passing) | **Stage 2 (done)** |
 | No input validation: `days` 0 or huge accepted | `server/src/routes/itinerary.js` | `server/test/itinerary.test.js` `[KNOWN BUG: should be 400]` | Stage 4 |
 | No input validation: negative `budget` accepted | `server/src/routes/itinerary.js` | `server/test/itinerary.test.js` `[KNOWN BUG: should be 400]` | Stage 4 |
 | No input validation: negative `people` accepted | `server/src/routes/itinerary.js` | `server/test/itinerary.test.js` `[KNOWN BUG: should be 400]` | Stage 4 |
@@ -45,6 +45,6 @@ The CI `audit` job reports these honestly and is expected to fail until Stage 3.
 | Budget bar segments invisible (`flex` given raw numbers, not `%`) | `client/src/App.jsx` | (covered in Stage 7) | Stage 7 |
 | No UI for local experiences / saved itinerary / loading state / `alert()` | `client/src/` | (covered in Stage 7) | Stage 7 |
 | Missing favicon | `client/index.html` | — | Stage 7 |
-| Missing `/health` endpoint | `server/src/app.js` | (covered when added) | Stage 7 |
-| Deprecated Mongoose options `useNewUrlParser` / `useUnifiedTopology` | `server/src/index.js` | — | Stage 2 (env/Mongo setup) |
+| Missing `/health` endpoint | `server/src/app.js` | `server/test/health.test.js` (passing) | **Stage 2 (done)** |
+| Deprecated Mongoose options `useNewUrlParser` / `useUnifiedTopology` | `server/src/index.js` | — | **Stage 2 (done)** |
 | `client/package-lock.json` not committed | repo root | — | **Stage 1 (done)** |

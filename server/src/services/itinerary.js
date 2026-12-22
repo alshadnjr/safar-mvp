@@ -1,7 +1,16 @@
 const { GoogleGenerativeAI } = require("@google/generative-ai");
 const { getLocalExperiences } = require("./localExperiences");
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+let genAI = null;
+
+// Read GEMINI_API_KEY lazily at call time so dotenv has always run first,
+// regardless of module load order.
+function getGenAI() {
+  if (!genAI) {
+    genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+  }
+  return genAI;
+}
 
 async function generateItinerary({ destination, days, budget, people, interests }) {
   // Step 1: Get local experiences context
@@ -19,7 +28,7 @@ async function generateItinerary({ destination, days, budget, people, interests 
     ? contextPlaces.map(p => `- ${p.name}: ${p.address} (${p.category})`).join('\n')
     : "No specific local recommendations found.";
 
-  const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+  const model = getGenAI().getGenerativeModel({ model: "gemini-1.5-flash" });
 
   const prompt = `
     Generate a ${days}-day travel itinerary for ${people} people visiting ${destination}.
