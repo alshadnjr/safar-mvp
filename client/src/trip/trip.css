@@ -1476,6 +1476,17 @@
   }
 }
 
+/* ---------- Mobile: Map and Budget are full tabs ---------- */
+
+@media (max-width: 767px) {
+  .trip-grid[data-tab='map'] .rail,
+  .trip-grid[data-tab='map'] .panel-rail,
+  .trip-grid[data-tab='budget'] .rail,
+  .trip-grid[data-tab='budget'] .panel-rail {
+    display: none;
+  }
+}
+
 /* ---------- Tablet: 768px and up ---------- */
 
 @media (min-width: 768px) {

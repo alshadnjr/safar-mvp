@@ -210,7 +210,7 @@ export default function TripItinerary() {
           <>
             <TripPhoto trip={trip} />
 
-            <div className="trip-grid">
+            <div className="trip-grid" data-tab={tab}>
               <aside className="panel panel-rail" aria-label="Weather and trip notes">
                 <WeatherStrip trip={trip} onReviewReplan={setProposal} />
                 <section className="notes" aria-labelledby="notes-heading">
