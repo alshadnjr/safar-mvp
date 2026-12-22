@@ -40,10 +40,13 @@ The CI `audit` job now passes.
 | CORS open to all origins, no rate limit, unbounded JSON body | `server/src/app.js` | `server/test/cors.test.js`, `ratelimit.test.js`, `bodylimit.test.js` (passing) | **Stage 5 (done)** |
 | Broken Nominatim `User-Agent` | `server/src/services/localExperiences.js` | `server/test/nominatimUserAgent.test.js` (passing) | **Stage 6 (done)** |
 | Hardcoded API URL in client | `client/src/api.js` (`VITE_API_URL`) | build with custom `VITE_API_URL` inlines it (verified) | **Stage 6 (done)** |
-| Destination input missing `type="text"` | `client/src/components/ItineraryForm.jsx` | (covered in Stage 7) | Stage 7 |
-| Budget bar segments invisible (`flex` given raw numbers, not `%`) | `client/src/App.jsx` | (covered in Stage 7) | Stage 7 |
-| No UI for local experiences / saved itinerary / loading state / `alert()` | `client/src/` | (covered in Stage 7) | Stage 7 |
-| Missing favicon | `client/index.html` | — | Stage 7 |
+| Destination input missing `type="text"` | `client/src/components/ItineraryForm.jsx` (all text inputs explicit `type="text"`) | lint + build; grep confirms `type="text"` | **Stage 7 (done)** |
+| Budget bar segments invisible (`flex` given raw numbers, not `%`) | `client/src/components/BudgetBar.jsx` (`width: ${pct}%` + category colors) | SSR render check: segments 40%/30%/20%/10% + zero-budget empty state | **Stage 7 (done)** |
+| Local experiences UI | `client/src/components/LocalExperiences.jsx` | SSR render check + bundle strings | **Stage 7 (done)** |
+| Load saved itinerary UI | `client/src/components/LoadItinerary.jsx` + `App.jsx` normalization | SSR render check + bundle strings | **Stage 7 (done)** |
+| Loading state for generate/save/search/load | `ItineraryForm.jsx`, `LocalExperiences.jsx`, `LoadItinerary.jsx` | buttons show Generating/Saving/Searching/Loading + status notices (bundle check) | **Stage 7 (done)** |
+| `alert()` used for errors/save confirmation | replaced with inline `role="status"` / `role="alert"` notices | grep for `alert(` in `client/src` returns none | **Stage 7 (done)** |
+| Missing favicon | `client/index.html` + `client/public/favicon.svg` | build copies `dist/favicon.svg`; preview HTTP 200 `image/svg+xml` | **Stage 7 (done)** |
 | Missing `/health` endpoint | `server/src/app.js` | `server/test/health.test.js` (passing) | **Stage 2 (done)** |
 | Deprecated Mongoose options `useNewUrlParser` / `useUnifiedTopology` | `server/src/index.js` | — | **Stage 2 (done)** |
 | `client/package-lock.json` not committed | repo root | — | **Stage 1 (done)** |

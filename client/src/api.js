@@ -23,3 +23,10 @@ export async function getLocalExperiences(destination) {
   const res = await axios.get(`${API_BASE_URL}/api/local-experiences`, { params: { destination } })
   return res.data
 }
+
+// Prefer a validation/API error message from the server, otherwise use fallback.
+export function getApiErrorMessage(err, fallback) {
+  const data = err?.response?.data
+  if (data && typeof data.error === 'string' && data.error.trim()) return data.error
+  return fallback
+}
