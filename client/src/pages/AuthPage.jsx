@@ -37,13 +37,14 @@ export default function AuthPage({ mode = 'login' }) {
     }
   }
 
-  const title = isSignup ? 'Create your Safar account' : 'Sign in to Safar'
+  const title = isSignup ? 'Start your first trip' : 'Welcome back'
   const lede = isSignup
-    ? 'Save trips to your account and come back to them any time. Only you can open them.'
-    : 'Use your email and password to open your saved trips.'
+    ? 'An account keeps trips private to you.'
+    : 'Sign in to open your saved trips.'
 
   return (
-    <div className="auth-page">
+    <div className={`auth-page${isSignup ? ' auth-page-signup' : ''}`}>
+      <p className="auth-mobile-brand">Safar</p>
       <div className="auth-card">
         <p className="auth-brand">Safar</p>
         <h1>{title}</h1>
@@ -104,11 +105,11 @@ export default function AuthPage({ mode = 'login' }) {
         <p className="auth-switch">
           {isSignup ? (
             <>
-              Already have an account? <Link to="/login">Sign in</Link>
+              Already have one? <Link to="/login">Sign in</Link>
             </>
           ) : (
             <>
-              New to Safar? <Link to="/signup">Create an account</Link>
+              New here? <Link to="/signup">Create an account</Link>
             </>
           )}
         </p>
