@@ -11,14 +11,11 @@ const { startTempMongo } = require('./helpers/tempMongo');
 // 'succeed' returns a canned itinerary payload.
 let geminiBehaviour = 'fail';
 
-const genaiPath = require.resolve('@google/generative-ai');
-class FakeGoogleGenerativeAI {
-  constructor(apiKey) {
+const genaiPath = require.resolve('@google/genai');
+class FakeGoogleGenAI {
+  constructor({ apiKey }) {
     this.apiKey = apiKey;
-  }
-
-  getGenerativeModel() {
-    return {
+    this.models = {
       generateContent: async () => {
         if (geminiBehaviour === 'fail') {
           throw new Error('simulated Gemini failure');
@@ -40,7 +37,7 @@ class FakeGoogleGenerativeAI {
             categories: { food: 75, activities: 105, transport: 60, misc: 60 },
           },
         };
-        return { response: { text: () => JSON.stringify(payload) } };
+        return { text: JSON.stringify(payload) };
       },
     };
   }
@@ -49,7 +46,7 @@ require.cache[genaiPath] = {
   id: genaiPath,
   filename: genaiPath,
   loaded: true,
-  exports: { GoogleGenerativeAI: FakeGoogleGenerativeAI },
+  exports: { GoogleGenAI: FakeGoogleGenAI },
 };
 
 // --- Stub the local-experiences service (no Nominatim/Geoapify calls). -----

@@ -6,7 +6,7 @@ marked `[KNOWN BUG: ...]` in the test name; they are intentionally updated to
 assert the correct behaviour in the stage that fixes them. Nothing here is
 suppressed to make CI artificially green.
 
-Status as of **Stage 8** (all stages 1–8 complete; see rows marked done).
+Status as of **Stage 8** plus the follow-up Gemini SDK/model fix (see rows marked done).
 
 ## Dependency audit failures
 
@@ -34,6 +34,7 @@ The CI `audit` job now passes.
 | Finding | Location | Test pinning current behaviour | Fixed in |
 | --- | --- | --- | --- |
 | `GEMINI_API_KEY` read before `dotenv.config()` | `server/src/index.js`, `server/src/services/itinerary.js` | `server/test/env.test.js` (regression, passing) | **Stage 2 (done)** |
+| Retired Gemini model `gemini-1.5-flash` and deprecated `@google/generative-ai` SDK | `server/src/services/itinerary.js`, `server/package.json` | `server/test/env.test.js` (default model, `GEMINI_MODEL` override, JSON output) | **Gemini fix (done)** |
 | No input validation: `days` 1-30, `people` 1-50, `budget` ≥ 0, trimmed/length-limited destination, interests | `server/src/validation.js`, routes | `server/test/itinerary.test.js`, `server/test/localExperiences.test.js` (passing) | **Stage 4 (done)** |
 | Invalid itinerary id returns 500 instead of 400 | `server/src/routes/itinerary.js` | `server/test/itinerary.test.js` (400 test, passing) | **Stage 4 (done)** |
 | User text interpolated into Gemini prompt as instructions | `server/src/services/itinerary.js` | `server/test/prompt.test.js` (passing) | **Stage 4 (done)** |

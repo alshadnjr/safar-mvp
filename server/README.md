@@ -1,6 +1,6 @@
 # Server (Express + Mongoose)
 
-Express 4 + Mongoose 9 API for Safar MVP. Requires **Node.js ≥ 20.19.0** and
+Express 4 + Mongoose 9 API for Safar MVP. Requires **Node.js ≥ 22.0.0** and
 MongoDB. There is **no login or authentication**; all endpoints are public.
 
 ## Quick start
@@ -21,7 +21,8 @@ Requires MongoDB at `MONGODB_URI` (default `mongodb://localhost:27017/safar`).
 | --- | --- | --- |
 | `PORT` | `4000` | HTTP port |
 | `MONGODB_URI` | `mongodb://localhost:27017/safar` | MongoDB connection string |
-| `GEMINI_API_KEY` | — | Gemini itinerary generation |
+| `GEMINI_API_KEY` | — | Gemini itinerary generation via `@google/genai` |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Gemini model override |
 | `GEOAPIFY_API_KEY` | — | Geoapify Places POI search |
 | `NOMINATIM_USER_AGENT` | `SafarMVP/1.0 (https://github.com/alshadnjr/safar-mvp)` | Identifying User-Agent for Nominatim; set your own app name/contact |
 | `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated allowed origins |

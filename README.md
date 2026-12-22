@@ -106,7 +106,7 @@ replanning. See [Limitations](#limitations) and
 
 - **AI itinerary generation:** `POST /api/itinerary` validates the trip brief,
   adds up to eight nearby places as prompt context when available, and asks
-  Google Gemini (`gemini-1.5-flash` via `@google/generative-ai`) for a JSON
+  Google Gemini (`gemini-3.5-flash-lite` via `@google/genai`) for a JSON
   itinerary with activities, times, descriptions, estimated costs, and a budget
   breakdown.
 - **Deterministic sample fallback:** if `GEMINI_API_KEY` is missing or invalid,
@@ -160,7 +160,7 @@ Installed versions from the lockfiles at the time of writing:
 
 | Layer | Technology | Version | Used for |
 | --- | --- | --- | --- |
-| Runtime | Node.js | server `>=20.19.0`; client `^20.19.0` or `>=22.12.0`; CI Node 22 | Runs the API, client tooling, and tests |
+| Runtime | Node.js | server `>=22.0.0`; client `^20.19.0` or `>=22.12.0`; CI Node 22 | Runs the API, client tooling, and tests |
 | Frontend | React | 18.3.1 | Component-based form, itinerary cards, budget bar, local experiences panel, and saved-itinerary loader |
 | Frontend | React DOM | 18.3.1 | Renders the React app in the browser |
 | Build / dev server | Vite | 8.4.5 | Client dev server, JSX transformation, and production build |
@@ -172,8 +172,8 @@ Installed versions from the lockfiles at the time of writing:
 | Config | dotenv | 16.6.1 | Loads `server/.env` before app services initialize |
 | CORS | cors | 2.8.6 | Reflects only allow-listed browser origins |
 | Rate limiting | express-rate-limit | 8.7.6 | Per-IP rate limiting on `/api` routes |
-| AI SDK | `@google/generative-ai` | 0.24.1 | Calls Gemini `gemini-1.5-flash` for itinerary generation |
-| AI service | Google Gemini (`gemini-1.5-flash`) | model `gemini-1.5-flash` | Generates itineraries when a valid key is configured |
+| AI SDK | `@google/genai` | 3.12.0 | Calls Gemini `gemini-3.5-flash-lite` for itinerary generation |
+| AI service | Google Gemini (`gemini-3.5-flash-lite`) | model `gemini-3.5-flash-lite` (override with `GEMINI_MODEL`) | Generates itineraries when a valid key is configured |
 | Server HTTP | Axios | 1.20.0 | Requests to Nominatim and Geoapify |
 | Geocoding | OpenStreetMap Nominatim API | public API | Converts a destination name into latitude/longitude using `NOMINATIM_USER_AGENT` |
 | Places | Geoapify Places API | v2 (`/v2/places`) | Finds nearby restaurants, attractions, arts/crafts, and cultural places |
@@ -197,7 +197,7 @@ flowchart LR
     LS["Local experiences service<br/>24h cache + external search"]
     FB["Deterministic sample itinerary<br/>fallback on AI failure"]
     DB[("MongoDB<br/>itineraries + POI cache")]
-    GEM["Google Gemini API<br/>gemini-1.5-flash"]
+    GEM["Google Gemini API<br/>gemini-3.5-flash-lite"]
     NOM["OpenStreetMap Nominatim"]
     GEO["Geoapify Places API"]
 
@@ -380,7 +380,7 @@ safar-mvp/
 
 ### Requirements
 
-- **Node.js:** server `>=20.19.0`; client `^20.19.0` or `>=22.12.0` (Node 22 is
+- **Node.js:** server `>=22.0.0`; client `^20.19.0` or `>=22.12.0` (Node 22 is
   used in CI).
 - **npm** (ships with Node.js).
 - **MongoDB:** a running local MongoDB or a reachable `MONGODB_URI`.
@@ -444,6 +444,7 @@ root `.env.example` reference copy. Only variable names are listed here.
 | `PORT` | HTTP port for the Express API |
 | `MONGODB_URI` | MongoDB connection string |
 | `GEMINI_API_KEY` | Google Gemini API key for AI itinerary generation |
+| `GEMINI_MODEL` | Optional Gemini model override (default `gemini-3.5-flash-lite`) |
 | `GEOAPIFY_API_KEY` | Geoapify Places API key for local-experience search |
 | `NOMINATIM_USER_AGENT` | Identifying User-Agent sent to OpenStreetMap Nominatim; set your app name and contact |
 | `CORS_ORIGINS` | Comma-separated list of browser origins allowed by CORS |
@@ -712,10 +713,11 @@ Run the full local check suite from the repository root:
 (cd client && npm run lint && npm run build && npm audit --audit-level=moderate)
 ```
 
-- **Server tests:** 44 tests in 9 files run with Node's built-in test runner and
+- **Server tests:** 46 tests in 9 files run with Node's built-in test runner and
   Supertest. They cover itinerary generation and sample fallback, save/load and
   `GET` status codes, validation boundaries, environment-loading order,
-  prompt-injection separation, CORS, JSON body limits, rate limiting, `/health`,
+  prompt-injection separation, Gemini model selection and JSON output mode, CORS,
+  JSON body limits, rate limiting, `/health`,
   local-experience route behavior, and the Nominatim User-Agent. External calls
   (Gemini, Axios, and in some tests the local-experience service/model) are
   stubbed where needed.
