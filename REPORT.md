@@ -180,3 +180,84 @@ Not checked (outside this pass or blocked):
 - 20-second demo video and GIF (existing `docs/demo.mp4` and `docs/demo.gif`
   were not regenerated).
 - Production deployment, HTTPS cookie behaviour and proxy settings.
+
+## 7. Real-project integration, full audit & clean-clone re-run
+
+Date: 2026-12-22. Branch: `feat/ui-redesign`.
+
+- Source repo: `work/safar-audit` (HEAD `b2a0105`, which includes `14830b0`
+  plus `d3642a0` browser QA screenshots and `b2a0105` initial `REPORT.md`).
+- Fast-forwarded cleanly from `3ecef30` to `b2a0105` (`git pull --ff-only`).
+
+### Accessibility fixes (`bce767e`)
+
+The first `axe-core` WCAG 2.0/2.1 A/AA run against the built app caught 2
+serious violation rules (8 total hits across 16 scans):
+
+```
+FAIL desktop-light / (1 violation rules)
+   - [serious] color-contrast (1): .btn-primary
+FAIL desktop-light /trips/sample (1 violation rules)
+   - [serious] label-content-name-mismatch (5): .rail-btn
+(same on desktop-dark, mobile-light, mobile-dark)
+```
+
+Fixed in `bce767e` (`Fix axe contrast and label-in-name violations`):
+- `client/src/styles.css`: darkened `.app-root .btn-primary` background from
+  `#7c5cff` to `#5b3df5` with white text.
+- `client/src/trip/RouteRail.tsx`: marked `.rail-num` `aria-hidden="true"` and
+  moved date/rain/activity metadata from `aria-label` into `.sr-only` text so
+  the visible label matches the accessible name.
+
+### Final suite results (real project and clean temporary clone)
+
+Clean temporary clone created at `/tmp/safar-clean-clone` from `bce767e`.
+
+| Check | Real project | Clean clone (`/tmp/safar-clean-clone`) |
+| --- | --- | --- |
+| `server && npm ci` | passed | passed |
+| `server && npm audit` | 0 vulnerabilities | 0 vulnerabilities |
+| `server && npm run lint` | passed, exit 0 | passed, exit 0 |
+| `server && npm test` | passed: 61/61, 11 suites | passed: 61/61, 11 suites |
+| `client && npm ci` | passed | passed |
+| `client && npm audit` | 0 vulnerabilities | 0 vulnerabilities |
+| `client && npm run lint` | passed, exit 0 | passed, exit 0 |
+| `client && npm run typecheck` | passed, exit 0 | passed, exit 0 |
+| `client && npm run build` | passed, exit 0 (393 ms) | passed, exit 0 (728 ms) |
+| `gitleaks detect --source .` | 25 commits scanned, no leaks found | 26 commits scanned, no leaks found |
+| `axe-core` (1280px & 390px, light & dark) | passed: 0 violations / 16 scans | passed: 0 violations / 16 scans |
+
+Key command output tails from the clean clone:
+
+```
+=== CLONE SERVER ===
+found 0 vulnerabilities
+ℹ tests 61
+ℹ suites 11
+ℹ pass 61
+ℹ fail 0
+=== CLONE CLIENT ===
+found 0 vulnerabilities
+✓ built in 728ms
+=== CLONE GITLEAKS ===
+5:40PM INF 26 commits scanned.
+5:40PM INF scanned ~642641 bytes (642.64 KB) in 156ms
+5:40PM INF no leaks found
+=== CLONE AXE ===
+Total violation rule hits across 16 scans: 0
+```
+
+### Updated passed / failed / not checked
+
+- **Passed:** fast-forward merge; server `npm ci`, `npm audit`, `lint`, `test`
+  (61/61); client `npm ci`, `npm audit`, `lint`, `typecheck`, `build`;
+  `gitleaks` (no leaks); `axe-core` at 1280px and 390px in light and dark
+  modes (0 violations after `bce767e`); all checks repeated and passed in
+  `/tmp/safar-clean-clone`; fresh README screenshots captured and `README.md`
+  rewritten to match only implemented behavior.
+- **Failed:** none remaining (the 2 initial `axe` violations were fixed in
+  `bce767e` and verified clear).
+- **Not checked:** 360px / 768px viewports and real mobile devices; live
+  Open-Meteo weather fetch and real (non-sample) replanning; production HTTPS /
+  `trust proxy` / authenticated MongoDB deployment; `docs/demo.mp4` and
+  `docs/demo.gif` were intentionally not regenerated or presented as current.
