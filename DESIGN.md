@@ -1245,10 +1245,12 @@ for review. Keep `PROGRESS.md` current if the project adopts that process.
 
 ## 17. Done and verification
 
-- New code is typed (or the chosen JS setup has equivalent checked contracts),
-  lint, type-check, server tests, client build, `npm audit`, gitleaks,
-  Playwright and axe pass. Run the suite twice, the second time from a
-  temporary clean local clone. Include the two-account isolation proof.
+- New client code is written in TypeScript, with no JavaScript or
+  "equivalent" contract option for new client code. TypeScript type-check,
+  lint, server tests, client build, `npm audit`, gitleaks, Playwright and axe
+  pass. Run the suite twice, the second time from a temporary clean local
+  clone. Include the two-account isolation proof.
+- Never merge to `main` without the owner's explicit approval.
 - Check the real flows in a browser at 360, 768 and 1280px, light and dark:
   sign up, plan, generate, see sample label, open trip, trigger real or demo
   replan, accept, undo, edit, add actual spend, place details, share, revoke,
