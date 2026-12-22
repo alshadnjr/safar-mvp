@@ -6,7 +6,7 @@ marked `[KNOWN BUG: ...]` in the test name; they are intentionally updated to
 assert the correct behaviour in the stage that fixes them. Nothing here is
 suppressed to make CI artificially green.
 
-Status as of **Stage 1** (tests + lint + CI + lockfile).
+Status as of **Stage 8** (all stages 1–8 complete; see rows marked done).
 
 ## Dependency audit failures
 
@@ -50,3 +50,4 @@ The CI `audit` job now passes.
 | Missing `/health` endpoint | `server/src/app.js` | `server/test/health.test.js` (passing) | **Stage 2 (done)** |
 | Deprecated Mongoose options `useNewUrlParser` / `useUnifiedTopology` | `server/src/index.js` | — | **Stage 2 (done)** |
 | `client/package-lock.json` not committed | repo root | — | **Stage 1 (done)** |
+| Missing `.env.example` files / README setup (incl. no-login notice) | `server/.env.example`, `client/.env.example`, `.env.example`, `README.md`, `server/README.md`, `client/README.md` | documents all env vars used in code | **Stage 8 (done)** |

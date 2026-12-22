@@ -38,6 +38,7 @@ jobs:
           cache-dependency-path: client/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - run: npm run build
 
   server-test:
     name: Server tests (temp MongoDB)
