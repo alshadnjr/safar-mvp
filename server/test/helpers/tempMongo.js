@@ -5,17 +5,41 @@
  *
  * - Locally: spawns a throwaway `mongod` on a random port in a temp directory and
  *   removes the directory on stop(). Never touches the developer's real database.
- * - In CI: set SAFAR_TEST_MONGO_URI to a disposable database (e.g. a service
- *   container) and the tests connect to it instead of spawning mongod.
+ * - In CI: set SAFAR_TEST_MONGO_URI to a disposable MongoDB server (e.g. a
+ *   service container). Each test file gets its own uniquely named database
+ *   derived from that URI, and stop() drops only that database afterwards.
  *
  * Tests are responsible for dropping the database they use.
  */
 
 const { spawn } = require('node:child_process');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const net = require('node:net');
+const mongoose = require('mongoose');
+
+const MAX_DB_NAME_LENGTH = 63;
+
+function buildUniqueDbUri(rawUri) {
+  const url = new URL(rawUri);
+  const rawBase = url.pathname.replace(/^\/+/, '') || 'safar_test';
+  const base = rawBase.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const suffix = `_${process.pid}_${crypto.randomBytes(4).toString('hex')}`;
+  const dbName = `${base.slice(0, Math.max(1, MAX_DB_NAME_LENGTH - suffix.length))}${suffix}`;
+  url.pathname = `/${dbName}`;
+  return { uri: url.toString(), dbName };
+}
+
+async function dropDatabaseByUri(uri) {
+  const conn = await mongoose.createConnection(uri).asPromise();
+  try {
+    await conn.dropDatabase();
+  } finally {
+    await conn.close();
+  }
+}
 
 function getFreePort() {
   return new Promise((resolve, reject) => {
@@ -53,9 +77,12 @@ function waitForPort(port, timeoutMs) {
 
 async function startTempMongo() {
   if (process.env.SAFAR_TEST_MONGO_URI) {
+    const { uri } = buildUniqueDbUri(process.env.SAFAR_TEST_MONGO_URI);
     return {
-      uri: process.env.SAFAR_TEST_MONGO_URI,
-      stop: async () => {},
+      uri,
+      stop: async () => {
+        await dropDatabaseByUri(uri);
+      },
     };
   }
 

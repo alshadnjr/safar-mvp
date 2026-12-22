@@ -11,14 +11,11 @@ const { startTempMongo } = require('./helpers/tempMongo');
 // 'succeed' returns a canned itinerary payload.
 let geminiBehaviour = 'fail';
 
-const genaiPath = require.resolve('@google/generative-ai');
-class FakeGoogleGenerativeAI {
-  constructor(apiKey) {
+const genaiPath = require.resolve('@google/genai');
+class FakeGoogleGenAI {
+  constructor({ apiKey }) {
     this.apiKey = apiKey;
-  }
-
-  getGenerativeModel() {
-    return {
+    this.models = {
       generateContent: async () => {
         if (geminiBehaviour === 'fail') {
           throw new Error('simulated Gemini failure');
@@ -40,7 +37,7 @@ class FakeGoogleGenerativeAI {
             categories: { food: 75, activities: 105, transport: 60, misc: 60 },
           },
         };
-        return { response: { text: () => JSON.stringify(payload) } };
+        return { text: JSON.stringify(payload) };
       },
     };
   }
@@ -49,7 +46,7 @@ require.cache[genaiPath] = {
   id: genaiPath,
   filename: genaiPath,
   loaded: true,
-  exports: { GoogleGenerativeAI: FakeGoogleGenerativeAI },
+  exports: { GoogleGenAI: FakeGoogleGenAI },
 };
 
 // --- Stub the local-experiences service (no Nominatim/Geoapify calls). -----
@@ -65,8 +62,20 @@ require.cache[localExperiencesPath] = {
   },
 };
 
+// Auth attempt limits are tested in authRateLimit.test.js; keep them out of the
+// way here so the many small fixtures below do not trip them.
+process.env.AUTH_SIGNUP_RATE_LIMIT_MAX = '1000';
+process.env.AUTH_LOGIN_RATE_LIMIT_MAX = '1000';
+
 // Requiring the app after the stubs ensures routes use the stubs.
 const app = require('../src/app');
+
+async function signupAgent(email = 'tester@example.com', password = 'correct-horse-battery') {
+  const agent = request.agent(app);
+  const res = await agent.post('/api/auth/signup').send({ email, password });
+  assert.equal(res.status, 201);
+  return agent;
+}
 
 let tempDb;
 
@@ -203,18 +212,19 @@ describe('POST /api/itinerary', () => {
   });
 
   it('trims the destination and interests before use and storage', async () => {
+    const agent = await signupAgent();
     const res = await request(app)
       .post('/api/itinerary')
       .send({ destination: '  Trimmed City  ', days: 1, budget: 100, people: 1 });
     assert.equal(res.status, 200);
     assert.equal(res.body.destination, 'Trimmed City');
 
-    const saveRes = await request(app)
+    const saveRes = await agent
       .post('/api/itinerary/save')
       .send({ destination: '  Trimmed Save  ', days: 1, budget: 100, people: 1, interests: [' food '] });
     assert.equal(saveRes.status, 200);
 
-    const getRes = await request(app).get(`/api/itinerary/${saveRes.body.id}`);
+    const getRes = await agent.get(`/api/itinerary/${saveRes.body.id}`);
     assert.equal(getRes.status, 200);
     assert.equal(getRes.body.destination, 'Trimmed Save');
     assert.deepEqual(getRes.body.interests, ['food']);
@@ -223,7 +233,8 @@ describe('POST /api/itinerary', () => {
 
 describe('POST /api/itinerary/save', () => {
   it('saves an itinerary and returns an id', async () => {
-    const res = await request(app)
+    const agent = await signupAgent();
+    const res = await agent
       .post('/api/itinerary/save')
       .send({ destination: 'Save City', days: 2, budget: 100, people: 2, interests: ['culture'] });
 
@@ -234,32 +245,82 @@ describe('POST /api/itinerary/save', () => {
   });
 
   it('rejects a missing destination with 400', async () => {
-    const res = await request(app).post('/api/itinerary/save').send({ days: 2 });
+    const agent = await signupAgent();
+    const res = await agent.post('/api/itinerary/save').send({ days: 2 });
     assert.equal(res.status, 400);
+  });
+
+  it('rejects anonymous saves with 401 before validating the body', async () => {
+    const res = await request(app).post('/api/itinerary/save').send({ days: 2 });
+    assert.equal(res.status, 401);
+    assert.equal(res.body.error.code, 'unauthenticated');
   });
 });
 
 describe('GET /api/itinerary/:id', () => {
   it('returns a saved itinerary', async () => {
-    const saveRes = await request(app)
+    const agent = await signupAgent();
+    const saveRes = await agent
       .post('/api/itinerary/save')
       .send({ destination: 'Load City', days: 2, budget: 100, people: 1, interests: [] });
     assert.equal(saveRes.status, 200);
 
-    const res = await request(app).get(`/api/itinerary/${saveRes.body.id}`);
+    const res = await agent.get(`/api/itinerary/${saveRes.body.id}`);
     assert.equal(res.status, 200);
     assert.equal(res.body.destination, 'Load City');
     assert.equal(res.body.daysCount, 2);
   });
 
   it('returns 404 for a valid but unknown id', async () => {
+    const agent = await signupAgent();
     const missingId = new mongoose.Types.ObjectId().toString();
-    const res = await request(app).get(`/api/itinerary/${missingId}`);
+    const res = await agent.get(`/api/itinerary/${missingId}`);
     assert.equal(res.status, 404);
   });
 
   it('returns 400 for a malformed id', async () => {
-    const res = await request(app).get('/api/itinerary/not-a-valid-object-id');
+    const agent = await signupAgent();
+    const res = await agent.get('/api/itinerary/not-a-valid-object-id');
     assert.equal(res.status, 400);
+  });
+
+  it('rejects anonymous reads with 401', async () => {
+    const missingId = new mongoose.Types.ObjectId().toString();
+    const res = await request(app).get(`/api/itinerary/${missingId}`);
+    assert.equal(res.status, 401);
+    assert.equal(res.body.error.code, 'unauthenticated');
+  });
+});
+
+describe('trip ownership', () => {
+  it('keeps one user out of another user\'s saved trip with a 404', async () => {
+    const owner = await signupAgent('owner@example.com');
+    const other = await signupAgent('other@example.com');
+
+    const saveRes = await owner
+      .post('/api/itinerary/save')
+      .send({ destination: 'Owner City', days: 1, budget: 100, people: 1, interests: [] });
+    assert.equal(saveRes.status, 200);
+
+    const ownRead = await owner.get(`/api/itinerary/${saveRes.body.id}`);
+    assert.equal(ownRead.status, 200);
+
+    const otherRead = await other.get(`/api/itinerary/${saveRes.body.id}`);
+    assert.equal(otherRead.status, 404);
+
+    const anonRead = await request(app).get(`/api/itinerary/${saveRes.body.id}`);
+    assert.equal(anonRead.status, 401);
+  });
+
+  it('stores the signed-in user as ownerId on every saved trip', async () => {
+    const agent = await signupAgent('owner2@example.com');
+    const saveRes = await agent
+      .post('/api/itinerary/save')
+      .send({ destination: 'Stored Owner', days: 1, budget: 100, people: 1, interests: [] });
+    assert.equal(saveRes.status, 200);
+
+    const me = await agent.get('/api/auth/me');
+    const doc = await require('../src/models/Itinerary').findById(saveRes.body.id).lean();
+    assert.equal(String(doc.ownerId), me.body.user.id);
   });
 });

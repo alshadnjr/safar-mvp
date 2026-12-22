@@ -3,6 +3,8 @@ const cors = require('cors');
 const rateLimit = require('express-rate-limit');
 const itineraryRoutes = require('./routes/itinerary');
 const localExperiencesRoutes = require('./routes/localExperiences');
+const authRoutes = require('./routes/auth');
+const { loadSession } = require('./auth/session');
 
 // Local Vite dev server origins are allowed by default. Override in production
 // with a comma-separated CORS_ORIGINS environment variable.
@@ -28,6 +30,7 @@ app.use(cors({
     if (!origin) return callback(null, false);
     return callback(null, getAllowedOrigins().includes(origin));
   },
+  credentials: true,
 }));
 
 app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || '10kb' }));
@@ -47,6 +50,8 @@ app.get('/health', (req, res) => {
 });
 
 app.use('/api', apiLimiter);
+app.use('/api', loadSession);
+app.use('/api/auth', authRoutes);
 app.use('/api/itinerary', itineraryRoutes);
 app.use('/api/local-experiences', localExperiencesRoutes);
 

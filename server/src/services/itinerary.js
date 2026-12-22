@@ -1,15 +1,25 @@
-const { GoogleGenerativeAI } = require("@google/generative-ai");
+const { GoogleGenAI } = require("@google/genai");
 const { getLocalExperiences } = require("./localExperiences");
 
+// Stable Gemini model used when GEMINI_MODEL is not set.
+const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+
 let genAI = null;
+let genAIKey;
 
 // Read GEMINI_API_KEY lazily at call time so dotenv has always run first,
-// regardless of module load order.
+// regardless of module load order. Recreate the client if the key changes.
 function getGenAI() {
-  if (!genAI) {
-    genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!genAI || genAIKey !== apiKey) {
+    genAI = new GoogleGenAI({ apiKey });
+    genAIKey = apiKey;
   }
   return genAI;
+}
+
+function getGeminiModel() {
+  return (process.env.GEMINI_MODEL || "").trim() || DEFAULT_GEMINI_MODEL;
 }
 
 // Serialize arbitrary user data as JSON, escaping angle brackets and ampersands
@@ -113,14 +123,18 @@ async function generateItinerary({ destination, days, budget, people, interests 
   const contextPlaces = localData.slice(0, 8);
   const prompt = buildPrompt({ destination, days, budget, people, interests, contextPlaces });
 
-  const model = getGenAI().getGenerativeModel({ model: "gemini-1.5-flash" });
-
   try {
-    const result = await model.generateContent(prompt);
-    const response = await result.response;
-    let text = response.text();
+    const response = await getGenAI().models.generateContent({
+      model: getGeminiModel(),
+      contents: prompt,
+      config: { responseMimeType: "application/json" },
+    });
+    let text = response.text;
+    if (!text) {
+      throw new Error("Gemini returned an empty response");
+    }
 
-    // Clean up JSON if Gemini wraps it in markdown blocks
+    // Clean up JSON if the model wraps it in markdown blocks
     const jsonMatch = text.match(/\{[\s\S]*\}/);
     if (jsonMatch) {
       text = jsonMatch[0];
@@ -133,4 +147,4 @@ async function generateItinerary({ destination, days, budget, people, interests 
   }
 }
 
-module.exports = { generateItinerary, buildPrompt, toSafeJson };
+module.exports = { generateItinerary, buildPrompt, toSafeJson, DEFAULT_GEMINI_MODEL };

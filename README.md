@@ -29,802 +29,296 @@
 > MIT License, and their use here does not imply endorsement, partnership, or
 > affiliation.
 
-> **No login / no authentication:** Safar MVP has no signup, login, accounts, or
-> authentication tokens. All API endpoints are public, and anyone who knows an
-> itinerary ID can retrieve it. Do not store private or sensitive information in
-> saved itineraries, and restrict `CORS_ORIGINS` or add network access controls
-> before exposing the API publicly.
-
 ## Contents
 
-- [Demo](#demo)
 - [Problem and solution](#problem-and-solution)
-- [Features](#features)
-  - [Screenshots (sample data)](#screenshots-sample-data)
-- [Tech stack](#tech-stack)
+- [What works today](#what-works-today)
+- [Planned (not yet built)](#planned-not-yet-built)
+- [Screenshots](#screenshots)
 - [Architecture](#architecture)
-  - [Request flow: generate or save](#request-flow-generate-or-save)
-  - [Request flow: load and local experiences](#request-flow-load-and-local-experiences)
-- [Folder structure](#folder-structure)
+- [Tech stack](#tech-stack)
 - [Setup](#setup)
 - [Environment variables](#environment-variables)
-- [Usage](#usage)
 - [API](#api)
-- [Tests and CI](#tests-and-ci)
-- [Security measures](#security-measures)
-- [Limitations](#limitations)
-- [Roadmap (planned)](#roadmap-planned)
-- [Contributing](#contributing)
+- [Verification and tests](#verification-and-tests)
+- [Security limitations](#security-limitations)
+- [Photo credits](#photo-credits)
 - [License](#license)
-
-## Demo
-
-![Safar MVP 20-second demo showing generate, save, load, and local experiences with sample data](docs/demo.gif)
-
-[Watch the 20-second demo video (MP4)](docs/demo.mp4)
-
-The recording shows generating an itinerary, saving it, reloading the page,
-loading the saved itinerary by ID, and searching local experiences. It was
-captured with Playwright and ffmpeg against the real app using a disposable
-MongoDB database, fake API keys, and seeded sample places. The deterministic
-fallback itinerary and seeded places are sample data; the **SAMPLE DATA** badge
-is shown in the recording.
 
 ## Problem and solution
 
 ### Problem
 
 Planning a short trip often means juggling disconnected tools: researching
-attractions, estimating costs, fitting activities into days, and tracking a
-budget across categories. Generic AI chat answers can be hard to scan, easy to
-lose, and disconnected from nearby places.
+attractions, estimating costs, scheduling days, and tracking spending across
+categories. Plain chat responses are hard to scan, easy to lose, and detached
+from nearby places and map routes.
 
 ### Solution
 
-Safar MVP turns a small trip brief into a scannable, day-by-day plan with cost
-estimates and a category budget bar. It enriches itinerary prompts with nearby
-places when available, supports saving and reloading a plan by ID, and stays
-usable in a sample-data fallback mode when Gemini is unavailable.
+Safar MVP turns a trip brief (destination, days, budget per person, group size,
+and optional interests) into a structured, day-by-day itinerary with estimated
+costs, category budget breakdown, and nearby-place context. It pairs a
+legacy-compatible trip generator with accounts, owner-scoped saved trips in
+MongoDB, and a redesigned TypeScript itinerary slice demonstrated on
+`/trips/sample`.
 
-The MVP currently:
+## What works today
 
-- accepts a destination, days, budget per person, group size, and optional
-  interests;
-- returns a day-by-day itinerary with times, descriptions, estimated costs, and
-  a budget breakdown;
-- finds nearby restaurants, attractions, arts/crafts, and cultural places with
-  OpenStreetMap Nominatim and Geoapify, caching results for 24 hours;
-- saves generated itineraries to MongoDB and loads them back by ID;
-- exposes a JSON API with input validation, rate limiting, CORS allow-listing,
-  request-size limits, and a `/health` probe.
+- **Trip generation (`POST /api/itinerary`):** validates destination, days,
+  budget per person, people count, and interests; enriches Gemini prompts with
+  up to 8 nearby places when available; and calls Google Gemini via
+  `@google/genai` (default model `gemini-3.5-flash-lite`, overridable via
+  `GEMINI_MODEL`).
+- **Deterministic sample fallback:** when `GEMINI_API_KEY` is missing, invalid,
+  or fails, both generate and save routes return a deterministic sample
+  itinerary instead of crashing.
+- **Local experiences lookup (`GET /api/local-experiences?destination=...`):**
+  geocodes destinations via OpenStreetMap Nominatim and fetches nearby places
+  via Geoapify, with MongoDB caching.
+- **Accounts and sessions (`/api/auth/*`):**
+  - Sign up (`POST /api/auth/signup`), sign in (`POST /api/auth/login`), sign
+    out (`POST /api/auth/logout`), and current session lookup (`GET /api/auth/me`).
+  - Passwords hashed with Node `crypto.scrypt` (`N = 131072`, `r = 8`, `p = 1`,
+    64-byte key, 256 MB memory limit, random 16-byte salt per user,
+    `timingSafeEqual`, plus dummy scrypt verification for unknown emails).
+  - Random 32-byte session token in cookie `safar_session` (`httpOnly`,
+    `SameSite=Lax`, `Secure` when `NODE_ENV=production`, default 14-day TTL);
+    only the SHA-256 hash of the token is stored in MongoDB.
+- **Owner-scoped saved trips:**
+  - `POST /api/itinerary/save` and `GET /api/itinerary/:id` require a valid
+    session (`401` when signed out).
+  - Every saved itinerary records `ownerId`. Requesting another user's trip ID
+    returns `404 Not found` (indistinguishable from a missing ID).
+- **Redesigned itinerary slice (`/trips/sample`):**
+  - TypeScript React view using the Safar design tokens (`IBM Plex Sans` /
+    `IBM Plex Mono`, Phosphor icons, light and dark themes).
+  - Route rail day selector, activity timeline, Leaflet/OpenStreetMap map with
+    route overlay, budget summary, and interactive replan sheet with accept and
+    undo.
+  - Sample weather data is explicitly labelled **Sample forecast** on the trip
+    view, weather card, and replan sheet.
+  - Responsive mobile tabs (`Timeline`, `Map`, `Budget`) at 390px.
+- **API protections:** configurable CORS allowlist (`CORS_ORIGINS`), JSON body
+  size limit (`JSON_BODY_LIMIT`, default `10kb`), general `/api` rate limiting
+  (`100` / 15 min default), dedicated signup (`10` / 15 min) and login (`20` /
+  15 min) rate limits, and an unthrottled `GET /health` probe.
+- **Accessibility:** verified with `axe-core` (WCAG 2.0/2.1 A/AA) at 1280px and
+  390px in both light and dark modes with 0 violations.
 
-It does not yet provide accounts, bookings, payments, or weather-aware
-replanning. See [Limitations](#limitations) and
-[Roadmap (planned)](#roadmap-planned).
+## Planned (not yet built)
 
-## Features
+These items are **not** implemented today:
 
-- **AI itinerary generation:** `POST /api/itinerary` validates the trip brief,
-  adds up to eight nearby places as prompt context when available, and asks
-  Google Gemini (`gemini-1.5-flash` via `@google/generative-ai`) for a JSON
-  itinerary with activities, times, descriptions, estimated costs, and a budget
-  breakdown.
-- **Deterministic sample fallback:** if `GEMINI_API_KEY` is missing or invalid,
-  or the Gemini call fails, both generate and save routes fall back to a
-  deterministic sample itinerary so the app remains demonstrable and testable.
-  The fallback is illustrative sample data, not AI output.
-- **Budget breakdown:** the UI renders total budget and category segments
-  (`food`, `activities`, `transport`, `misc`) as percentage-width bars with
-  distinct colours, plus empty states when no budget or category data is
-  available.
-- **Save and reload by ID:** `POST /api/itinerary/save` generates and persists an
-  itinerary, returning an ID and creation time. `GET /api/itinerary/:id`
-  retrieves it later. The UI's **Load saved itinerary** panel loads a plan from
-  an ID; plans are not persisted in browser storage.
-- **Local experiences search:** `GET /api/local-experiences` checks a 24-hour
-  MongoDB cache, then geocodes the destination with OpenStreetMap Nominatim and
-  searches Geoapify Places for four categories within 10 km. Results are
-  de-duplicated by name and capped at 15. The UI shows names, categories, and
-  addresses with loading, error, and empty states.
-- **Input validation and inline feedback:** destination, days, people, budget,
-  and interests are validated on the server (see [API](#api)); the client uses
-  matching HTML input constraints, disables busy buttons, and shows inline
-  `role="status"` / `role="alert"` notices with no `alert()` calls.
-- **Prompt-injection separation:** user input is serialized as escaped JSON
-  inside a `<user_input>` data block, external place data is sanitized inside a
-  `<local_places>` block, and the prompt states that both are untrusted data,
-  never instructions.
-- **API hardening:** environment-driven CORS allow-list, configurable JSON body
-  limit (default 10 KB), per-IP rate limiting on `/api`, JSON error responses
-  for malformed or oversized bodies, and a non-rate-limited `/health` endpoint.
-- **Responsive dark UI:** dark theme, mobile-friendly layout, inline notices,
-  loading labels, and a favicon. It has no map view and no automated client test
-  suite (see [Tests and CI](#tests-and-ci)).
+- Live Open-Meteo weather integration and real (non-sample) weather-triggered
+  replanning.
+- Persisting and editing trips inside the redesigned `/trips/:id` TypeScript
+  workspace (currently only `/trips/sample` uses the new layout; saved trips
+  load in the planner view on `/`).
+- Place detail drawers, trip sharing/revocation links, and PDF/print export.
+- Actual spend entry and reconciliation against planned budget.
+- Email verification, password reset, per-device session management, and
+  account lockout beyond IP rate limits.
+- Shared rate-limit store (e.g. Redis), MongoDB auth/TLS configuration for
+  production, audit logging, and data retention/deletion workflows.
+- Updated 20-second demo video and GIF for the redesigned UI (legacy recordings
+  under `docs/demo.*` reflect an earlier pre-auth version and are not embedded
+  here).
 
-### Screenshots (sample data)
+## Screenshots
 
-All screenshots below use **sample data**: a fake `GEMINI_API_KEY` (so the
-deterministic fallback itinerary is shown) and seeded sample local-experience
-places in a temporary MongoDB database. Each image is marked with the
-**SAMPLE DATA** badge.
+Captured from the current build after the accessibility fixes (`bce767e`).
 
-| Generate and budget breakdown | Save confirmation with ID |
+### Redesigned sample trip (`/trips/sample`)
+
+| Desktop (Light, 1280px) | Desktop (Dark, 1280px) |
 | --- | --- |
-| ![Generated sample itinerary for Lisbon with a $200 budget bar and two day cards](docs/screenshots/sample-generate.png) | ![Saved sample itinerary notice showing an itinerary ID](docs/screenshots/sample-save.png) |
-| **Load saved itinerary** | **Local experiences (sample places)** |
-| ![Saved sample itinerary loaded by ID after a page reload](docs/screenshots/sample-load.png) | ![Local experiences panel listing three sample places with addresses](docs/screenshots/sample-local-experiences.png) |
+| ![Sample trip desktop light](docs/screenshots/readme/sample-trip-desktop-light.png) | ![Sample trip desktop dark](docs/screenshots/readme/sample-trip-desktop-dark.png) |
 
-## Tech stack
+### Sign in and planner
 
-Installed versions from the lockfiles at the time of writing:
+| Sign in (`/login`, 1280px) | Planner home (`/`, 1280px) | Mobile sample trip (390px) |
+| --- | --- | --- |
+| ![Login screen](docs/screenshots/readme/login-desktop.png) | ![Planner home](docs/screenshots/readme/home-desktop.png) | ![Sample trip mobile](docs/screenshots/readme/sample-trip-mobile.png) |
 
-| Layer | Technology | Version | Used for |
-| --- | --- | --- | --- |
-| Runtime | Node.js | server `>=20.19.0`; client `^20.19.0` or `>=22.12.0`; CI Node 22 | Runs the API, client tooling, and tests |
-| Frontend | React | 18.3.1 | Component-based form, itinerary cards, budget bar, local experiences panel, and saved-itinerary loader |
-| Frontend | React DOM | 18.3.1 | Renders the React app in the browser |
-| Build / dev server | Vite | 8.4.5 | Client dev server, JSX transformation, and production build |
-| Client HTTP | Axios | 1.22.0 | Browser calls to the Safar REST API |
-| Styling | Plain CSS | — | Dark theme, responsive layout, budget segments, notices, and panels |
-| API server | Express | 4.22.3 | REST routing, JSON body parsing, middleware, and error handling |
-| ODM | Mongoose | 9.13.6 | Itinerary and local-experience cache models (uses MongoDB driver 7.9.1) |
-| Database | MongoDB | 7 (CI service image) | Stores itineraries and the 24-hour local-experience cache |
-| Config | dotenv | 16.6.1 | Loads `server/.env` before app services initialize |
-| CORS | cors | 2.8.6 | Reflects only allow-listed browser origins |
-| Rate limiting | express-rate-limit | 8.7.6 | Per-IP rate limiting on `/api` routes |
-| AI SDK | `@google/generative-ai` | 0.24.1 | Calls Gemini `gemini-1.5-flash` for itinerary generation |
-| AI service | Google Gemini (`gemini-1.5-flash`) | model `gemini-1.5-flash` | Generates itineraries when a valid key is configured |
-| Server HTTP | Axios | 1.20.0 | Requests to Nominatim and Geoapify |
-| Geocoding | OpenStreetMap Nominatim API | public API | Converts a destination name into latitude/longitude using `NOMINATIM_USER_AGENT` |
-| Places | Geoapify Places API | v2 (`/v2/places`) | Finds nearby restaurants, attractions, arts/crafts, and cultural places |
-| Server tests | Node.js built-in test runner | `node --test` on Node 22 in CI | Runs API and service tests |
-| HTTP test assertions | Supertest | 7.3.2 | In-process requests against the Express app |
-| Lint | ESLint | 10.17.0 | Static checks for server and client source |
-| Lint config | `@eslint/js` | 10.0.1 | ESLint recommended configuration |
-| Lint globals | globals | 17.15.1 | Node and browser global definitions for ESLint |
-| Dev reload | nodemon | 3.1.14 | Restarts the server during development |
-| CI | GitHub Actions | `actions/checkout@v4`, `actions/setup-node@v4` | Lint, test, build, and dependency audit jobs |
-| Demo media | Playwright | 1.66.0 | Captured the real app for `docs/demo.*` and screenshots (not a project dependency) |
-| Demo media | ffmpeg | 8.1.1 | Encoded `docs/demo.mp4` and `docs/demo.gif` (not a project dependency) |
+> Note: `/trips/sample` renders bundled illustrative Lisbon data with weather
+> clearly marked as **Sample forecast**.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    UI["React 18 SPA<br/>Vite 8 + Axios"]
-    API["Express 4 API<br/>CORS · 10 KB JSON limit · /api rate limit<br/>validation · routes"]
-    IS["Itinerary service<br/>prompt builder + Gemini call"]
-    LS["Local experiences service<br/>24h cache + external search"]
-    FB["Deterministic sample itinerary<br/>fallback on AI failure"]
-    DB[("MongoDB<br/>itineraries + POI cache")]
-    GEM["Google Gemini API<br/>gemini-1.5-flash"]
-    NOM["OpenStreetMap Nominatim"]
-    GEO["Geoapify Places API"]
-
-    UI -->|"JSON via VITE_API_URL"| API
-    API -->|"generate / save"| IS
-    API -->|"place lookup"| LS
-    API -->|"itinerary save / load"| DB
-    API -.->|"AI error"| FB
-    IS -->|"local place context"| LS
-    IS -->|"prompt"| GEM
-    LS -->|"cache read / write"| DB
-    LS -->|"geocode"| NOM
-    LS -->|"places search"| GEO
 ```
-
-The API is stateless apart from MongoDB. If local place lookup fails during
-itinerary generation, the service logs the error and continues without place
-context. `GET /api/itinerary/:id` validates the 24-character hex ID, returns
-`400` for malformed IDs, `404` for unknown IDs, or `200` with the saved
-document. `GET /api/local-experiences` checks the cache first and only calls
-Nominatim and Geoapify on a cache miss or after 24 hours.
-
-### Request flow: generate or save
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User
-    participant Browser as React SPA
-    participant API as Express API
-    participant Svc as Itinerary service
-    participant DB as MongoDB
-    participant Gemini as Gemini API
-
-    User->>Browser: Enter trip brief, click Generate or Save
-    Browser->>API: POST /api/itinerary or /api/itinerary/save
-    API->>API: CORS, 10 KB JSON limit, rate limit, validation
-    alt Invalid input
-        API-->>Browser: 400 { error, details }
-    else Valid input
-        API->>Svc: generateItinerary(input)
-        Svc->>Svc: Fetch local place context (local service flow below)
-        Svc->>Gemini: Prompt with escaped JSON data blocks
-        alt Gemini succeeds
-            Gemini-->>Svc: JSON itinerary text
-            Svc-->>API: Parsed itinerary
-        else Gemini fails or key is missing
-            Svc-->>API: Error
-            API->>API: Build deterministic sample itinerary
-        end
-        alt POST /api/itinerary
-            API-->>Browser: 200 itinerary JSON
-        else POST /api/itinerary/save
-            API->>DB: Save itinerary document
-            DB-->>API: Saved document
-            API-->>Browser: 200 { id, createdAt, generated }
-        end
-    end
-```
-
-### Request flow: load and local experiences
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User
-    participant Browser as React SPA
-    participant API as Express API
-    participant Local as Local experiences service
-    participant DB as MongoDB
-    participant Places as Nominatim + Geoapify
-
-    User->>Browser: Paste saved ID and click Load itinerary
-    Browser->>API: GET /api/itinerary/:id
-    API->>API: Validate 24-character hex ObjectId
-    alt Malformed ID
-        API-->>Browser: 400 { error }
-    else Valid ID
-        API->>DB: Find itinerary by ID
-        alt Found
-            DB-->>API: Saved document
-            API-->>Browser: 200 saved document
-        else Not found
-            API-->>Browser: 404 { error }
-        end
-    end
-
-    User->>Browser: Enter destination and click Find experiences
-    Browser->>API: GET /api/local-experiences?destination=Lisbon
-    API->>API: Validate destination
-    API->>Local: getLocalExperiences(destination)
-    Local->>DB: Look up cached places
-    alt Fresh cache (< 24 hours)
-        DB-->>Local: Cached places
-    else Cache miss or stale
-        Local->>Places: Geocode and search nearby places
-        Places-->>Local: Up to 15 places
-        Local->>DB: Upsert cache document
-    end
-    Local-->>API: Places list
-    API-->>Browser: 200 places JSON
-```
-
-## Folder structure
-
-```text
 safar-mvp/
-├── .env.example                  # reference copy of server variables
-├── .github/workflows/ci.yml      # lint, test, build, and audit CI jobs
-├── .gitignore
-├── KNOWN_ISSUES.md               # audit findings and resolution status
-├── LICENSE                       # MIT License
-├── README.md
-├── docs/
-│   ├── demo.gif                  # 20-second demo preview
-│   ├── demo.mp4                  # 20-second demo video
-│   ├── logos/
-│   │   ├── jain.png              # Jain University logo (owner-supplied, unmodified)
-│   │   ├── mit-license.svg       # local "MIT License" text badge
-│   │   ├── safar.svg             # original Safar MVP logo
-│   │   └── sih.png               # Smart India Hackathon logo (owner-supplied, unmodified)
-│   └── screenshots/
-│       ├── sample-generate.png
-│       ├── sample-load.png
-│       ├── sample-local-experiences.png
-│       └── sample-save.png
-├── client/
-│   ├── .env.example              # VITE_API_URL template
-│   ├── README.md                 # client-specific notes
-│   ├── eslint.config.mjs
-│   ├── index.html
-│   ├── package.json
-│   ├── package-lock.json
-│   ├── public/
-│   │   └── favicon.svg
+├── client/                    # React 18 + Vite 8 frontend (JS + TypeScript)
+│   ├── public/photos/         # Credited Lisbon panorama + CREDITS.md
 │   └── src/
-│       ├── App.jsx               # layout and itinerary normalization
-│       ├── api.js                # Axios API client and error helper
-│       ├── main.jsx              # React entry point
-│       ├── styles.css
-│       └── components/
-│           ├── BudgetBar.jsx
-│           ├── ItineraryCard.jsx
-│           ├── ItineraryForm.jsx
-│           ├── LoadItinerary.jsx
-│           └── LocalExperiences.jsx
-└── server/
-    ├── .env.example              # server variable templates
-    ├── README.md                 # server-specific notes
-    ├── eslint.config.mjs
-    ├── package.json
-    ├── package-lock.json
-    ├── src/
-    │   ├── app.js                # Express app (no listen/DB; testable)
-    │   ├── index.js              # dotenv, MongoDB connection, listen
-    │   ├── validation.js         # shared validation limits and helpers
-    │   ├── models/
-    │   │   ├── Itinerary.js
-    │   │   └── LocalExperience.js
-    │   ├── routes/
-    │   │   ├── itinerary.js
-    │   │   └── localExperiences.js
-    │   └── services/
-    │       ├── itinerary.js
-    │       └── localExperiences.js
-    └── test/
-        ├── helpers/tempMongo.js  # disposable local mongod helper
-        ├── bodylimit.test.js
-        ├── cors.test.js
-        ├── env.test.js
-        ├── health.test.js
-        ├── itinerary.test.js
-        ├── localExperiences.test.js
-        ├── nominatimUserAgent.test.js
-        ├── prompt.test.js
-        └── ratelimit.test.js
+│       ├── App.jsx            # Routing, auth bootstrap, planner & saved trip UI
+│       ├── api.js             # Fetch/Axios helpers (credentials included)
+│       ├── pages/             # Login & Signup pages
+│       ├── components/        # Legacy planner, budget bar, local experiences
+│       └── trip/              # Phase 1 TypeScript itinerary slice (/trips/sample)
+├── server/                    # Express + Mongoose API (CommonJS)
+│   ├── src/
+│   │   ├── index.js           # Loads dotenv, connects MongoDB, listens on PORT
+│   │   ├── app.js             # CORS, JSON limit, rate limiting, session loader, routes
+│   │   ├── auth/              # scrypt password hashing, session cookies, validation
+│   │   ├── models/            # User, Session, Itinerary, LocalExperienceCache
+│   │   ├── routes/            # /api/auth, /api/itinerary, /api/local-experiences
+│   │   └── services/          # Gemini itinerary generation, Nominatim + Geoapify
+│   └── test/                  # node:test + supertest suites (temp mongod per run)
+├── docs/
+│   ├── logos/                 # Safar, SIH, Jain University, MIT badges
+│   └── screenshots/           # Current README and E2E QA screenshots
+├── .env.example               # Reference server env template
+├── DESIGN.md                  # UI redesign specification & wireframes
+├── KNOWN_ISSUES.md            # Tracked limitations
+└── REPORT.md                  # Audit and verification log
 ```
+
+## Tech stack
+
+- **Frontend:** React 18, React Router 7, TypeScript 5.9 (new slice), Vite 8,
+  Leaflet / React-Leaflet, Phosphor Icons, IBM Plex Sans & Mono (`@fontsource*`),
+  Axios.
+- **Backend:** Node.js (`>=22.0.0`), Express 4, Mongoose 9, MongoDB,
+  `@google/genai`, `express-rate-limit`, `cors`, `dotenv`, `axios`.
+- **External APIs:** Google Gemini (itinerary generation), OpenStreetMap
+  Nominatim (geocoding), Geoapify (nearby places), OpenStreetMap tiles (map).
+- **Testing & QA:** `node --test`, `supertest`, ESLint 10, `tsc --noEmit`,
+  Playwright (headless Chromium), `axe-core`, `gitleaks`, `npm audit`.
 
 ## Setup
 
-### Requirements
+### Prerequisites
 
-- **Node.js:** server `>=20.19.0`; client `^20.19.0` or `>=22.12.0` (Node 22 is
-  used in CI).
-- **npm** (ships with Node.js).
-- **MongoDB:** a running local MongoDB or a reachable `MONGODB_URI`.
-- **For server tests:** a local `mongod` executable on `PATH` (the tests spawn a
-  disposable instance), or `SAFAR_TEST_MONGO_URI` pointing to a throwaway test
-  database.
-- **Optional external services:** a Google Gemini API key for AI-generated
-  itineraries and a Geoapify API key for live local-experience results. Without
-  them, the app uses sample fallback data and cannot return live place results.
+- Node.js `>=22.0.0` (client supports `^20.19.0 || >=22.12.0`).
+- Local MongoDB (`mongod`) running or a MongoDB connection URI.
 
-### 1. Start the server
+### 1. Install dependencies
+
+```bash
+cd server && npm ci
+cd ../client && npm ci
+```
+
+### 2. Configure environment variables
+
+Copy `.env.example` (or `server/.env.example` if present) to `server/.env` and
+fill in your values. Never commit `.env`.
+
+### 3. Run in development
+
+In one terminal:
 
 ```bash
 cd server
-npm install
-cp .env.example .env
-# Edit server/.env with your MongoDB URI and API keys. Never commit .env.
 npm run dev
 ```
 
-The API listens on `http://localhost:4000` by default. `npm start` runs the
-server without nodemon. Verify it is up:
-
-```bash
-curl http://localhost:4000/health
-# {"status":"ok"}
-```
-
-### 2. Start the client
-
-In a second terminal:
+In another terminal:
 
 ```bash
 cd client
-npm install
-cp .env.example .env    # optional; defaults to http://localhost:4000
 npm run dev
 ```
 
-Open the URL printed by Vite (usually `http://localhost:5173`). To build and
-preview the production bundle:
+Open `http://localhost:5173`. The API listens on `http://localhost:4000` by
+default and allows `http://localhost:5173` and `http://127.0.0.1:5173` via CORS.
+
+### 4. Production build (client)
 
 ```bash
+cd client
 npm run build
-npm run preview
 ```
-
-If the client runs on a different origin, add that origin to the server's
-`CORS_ORIGINS` and set `VITE_API_URL` in `client/.env`.
 
 ## Environment variables
 
-Real `.env` files are git-ignored and must never be committed. Templates with
-placeholder values are in `server/.env.example`, `client/.env.example`, and the
-root `.env.example` reference copy. Only variable names are listed here.
-
-### Server (`server/.env`)
-
-| Variable | Used for |
-| --- | --- |
-| `PORT` | HTTP port for the Express API |
-| `MONGODB_URI` | MongoDB connection string |
-| `GEMINI_API_KEY` | Google Gemini API key for AI itinerary generation |
-| `GEOAPIFY_API_KEY` | Geoapify Places API key for local-experience search |
-| `NOMINATIM_USER_AGENT` | Identifying User-Agent sent to OpenStreetMap Nominatim; set your app name and contact |
-| `CORS_ORIGINS` | Comma-separated list of browser origins allowed by CORS |
-| `JSON_BODY_LIMIT` | Maximum JSON request body size (Express `limit` syntax) |
-| `RATE_LIMIT_WINDOW_MS` | Rate-limit window for `/api` routes, in milliseconds |
-| `RATE_LIMIT_MAX` | Maximum `/api` requests per IP per window |
-| `SAFAR_TEST_MONGO_URI` | Test-only: connect the server test suite to a disposable database instead of spawning `mongod` |
-
-### Client (`client/.env`)
-
-| Variable | Used for |
-| --- | --- |
-| `VITE_API_URL` | Base URL of the Safar API (no trailing slash) |
-
-Only `VITE_*` variables are exposed to the browser. Never put secrets in
-`client/.env`; they are inlined into the client bundle.
-
-## Usage
-
-1. Open the app. Enter a **destination**, **days** (1–30), **budget per person**
-   (0 or more), and **people** (1–50), then optionally tick interests (`food`,
-   `culture`, `adventure`, `relax`, `nature`).
-2. Click **Generate**. The button changes to **Generating…** and is disabled
-   while the request runs. The result appears below with **total budget**,
-   category bars, and one card per day. If Gemini is unavailable, the sample
-   fallback itinerary is shown.
-3. Click **Save** to generate and store the current form values. A success notice
-   shows the itinerary ID; copy it to load the plan later. Saving does not
-   require clicking Generate first.
-4. To reopen a saved plan, paste its ID into **Load saved itinerary** and click
-   **Load itinerary**. Invalid or missing IDs show an inline error. After a page
-   reload, the itinerary is not restored automatically; load it again by ID.
-5. To explore places, enter a destination in **Local experiences** and click
-   **Find experiences**. The list shows each place's name, category, and
-   address when available. Results are cached per destination for 24 hours.
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `4000` | Express server port |
+| `MONGODB_URI` | `mongodb://localhost:27017/safar` | MongoDB connection string |
+| `GEMINI_API_KEY` | unset (uses fallback) | Google Gemini API key |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Optional Gemini model override |
+| `GEOAPIFY_API_KEY` | unset | Geoapify Places API key for local experiences |
+| `NOMINATIM_USER_AGENT` | `SafarMVP/1.0 (contact@example.com)` | Required identifying header for Nominatim |
+| `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated allowed browser origins |
+| `JSON_BODY_LIMIT` | `10kb` | Maximum JSON request body size |
+| `RATE_LIMIT_WINDOW_MS` | `900000` | General `/api` rate-limit window (ms) |
+| `RATE_LIMIT_MAX` | `100` | General `/api` max requests per window |
+| `AUTH_RATE_LIMIT_WINDOW_MS` | `900000` | Auth endpoint rate-limit window (ms) |
+| `AUTH_SIGNUP_RATE_LIMIT_MAX` | `10` | Max signup attempts per window |
+| `AUTH_LOGIN_RATE_LIMIT_MAX` | `20` | Max login attempts per window |
+| `SESSION_TTL_DAYS` | `14` | Session cookie and DB record lifetime |
 
 ## API
 
-Local base URL: `http://localhost:4000`. All endpoints are public; there is no
-authentication. Requests and responses are JSON unless noted.
+All `/api` routes are rate-limited and return JSON errors.
 
-| Method | Endpoint | Purpose |
-| --- | --- | --- |
-| `GET` | `/health` | Liveness probe; returns `{"status":"ok"}`; not rate limited |
-| `POST` | `/api/itinerary` | Validate input and generate an itinerary (Gemini, with sample fallback) |
-| `POST` | `/api/itinerary/save` | Generate and persist an itinerary; returns `{ id, createdAt, generated }` |
-| `GET` | `/api/itinerary/:id` | Fetch a saved itinerary by 24-character hex ObjectId |
-| `GET` | `/api/local-experiences?destination=<city>` | Return cached or freshly fetched local places (up to 15) |
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/health` | Public | Liveness check (`{ "status": "ok" }`); not rate-limited |
+| `POST` | `/api/auth/signup` | Public | Create user (`email`, `password`), set `safar_session` cookie (`201`) |
+| `POST` | `/api/auth/login` | Public | Authenticate and rotate session token (`200` / `401`) |
+| `POST` | `/api/auth/logout` | Public | Delete current session and clear cookie (`204`) |
+| `GET` | `/api/auth/me` | Required | Return signed-in user profile & preferences (`401` if signed out) |
+| `POST` | `/api/itinerary` | Public | Generate itinerary (Gemini or deterministic fallback) |
+| `POST` | `/api/itinerary/save` | Required | Generate and save itinerary scoped to `req.user.id` |
+| `GET` | `/api/itinerary/:id` | Required | Load owned itinerary (`400` bad ID, `401` signed out, `404` missing or other user) |
+| `GET` | `/api/local-experiences?destination=...` | Public | Return nearby cached places for a destination |
 
-### Validation
-
-Applied by `server/src/validation.js` to `POST /api/itinerary` and
-`POST /api/itinerary/save`; `destination` is also validated for local
-experiences.
-
-| Field | Rules |
-| --- | --- |
-| `destination` | Required string; trimmed; 1–100 characters after trimming |
-| `days` | Integer 1–30; defaults to 1 |
-| `people` | Integer 1–50; defaults to 1 |
-| `budget` | Finite number ≥ 0; defaults to 0; budget per person |
-| `interests` | Optional array of at most 10 non-empty strings, each 1–50 characters after trimming |
-
-### `POST /api/itinerary`
-
-Example request:
+## Verification and tests
 
 ```bash
-curl -X POST http://localhost:4000/api/itinerary \
-  -H "Content-Type: application/json" \
-  -d '{"destination":"Lisbon","days":1,"budget":100,"people":2,"interests":["food"]}'
+# Server
+cd server
+npm run lint
+npm test          # 61 tests across 11 suites using a temporary mongod
+npm audit
+
+# Client
+cd client
+npm run lint
+npm run typecheck
+npm run build
+npm audit
+
+# Secrets scan
+gitleaks detect --source .
 ```
 
-Example response (`200`) using the deterministic sample fallback (fake or
-missing Gemini key); a live Gemini response has the same top-level shape with
-model-generated content:
+See [REPORT.md](REPORT.md) for the latest recorded outputs, including clean-clone
+and `axe-core` accessibility results.
 
-```json
-{
-  "destination": "Lisbon",
-  "totalBudget": 200,
-  "days": [
-    {
-      "day": 1,
-      "activities": [
-        {
-          "time": "09:00",
-          "title": "Local food experience",
-          "description": "Local food experience at Lisbon. Great for food.",
-          "estimatedCost": 40,
-          "type": "food"
-        },
-        {
-          "time": "14:00",
-          "title": "Museum visit",
-          "description": "Museum visit at Lisbon. Great for food.",
-          "estimatedCost": 25,
-          "type": "culture"
-        }
-      ]
-    }
-  ],
-  "budgetBreakdown": {
-    "totalBudget": 200,
-    "perDay": 200,
-    "categories": {
-      "food": 50,
-      "activities": 70,
-      "transport": 40,
-      "misc": 40
-    }
-  }
-}
-```
+## Security limitations
 
-### `POST /api/itinerary/save`
+Before deploying publicly, address the following gaps present in this MVP:
 
-Uses the same request body and validation as `POST /api/itinerary`. Example
-response (`200`); `generated` is the same shape shown above:
+- **Database security:** default `MONGODB_URI` points to unauthenticated local
+  MongoDB without TLS. Production requires an authenticated/managed database and
+  environment-injected secrets.
+- **HTTPS and proxy handling:** the `Secure` cookie flag is only enabled when
+  `NODE_ENV=production`. Express `trust proxy` is not configured, so behind a
+  reverse proxy all clients would share the proxy IP for rate limiting.
+- **In-memory rate limits:** `express-rate-limit` stores counters in process
+  memory (reset on restart, not shared across instances).
+- **Account lifecycle:** no email verification, password reset, per-device
+  session revocation, or account lockout beyond IP rate limits.
+- **CSRF defense:** relies on `SameSite=Lax` cookies; no separate CSRF token
+  is issued (acceptable for same-origin JSON APIs, revisit if cross-site access
+  is enabled).
+- **Operations:** no backup policy, data retention/deletion flow, or audit log.
 
-```json
-{
-  "id": "6b2a2ac91d9e4791eaef585d",
-  "createdAt": "2026-12-22T07:46:17.312Z",
-  "generated": {
-    "destination": "Lisbon",
-    "totalBudget": 200,
-    "days": [
-      {
-        "day": 1,
-        "activities": [
-          {
-            "time": "09:00",
-            "title": "Local food experience",
-            "description": "Local food experience at Lisbon. Great for food.",
-            "estimatedCost": 40,
-            "type": "food"
-          },
-          {
-            "time": "14:00",
-            "title": "Museum visit",
-            "description": "Museum visit at Lisbon. Great for food.",
-            "estimatedCost": 25,
-            "type": "culture"
-          }
-        ]
-      }
-    ],
-    "budgetBreakdown": {
-      "totalBudget": 200,
-      "perDay": 200,
-      "categories": {
-        "food": 50,
-        "activities": 70,
-        "transport": 40,
-        "misc": 40
-      }
-    }
-  }
-}
-```
+## Photo credits
 
-### `GET /api/itinerary/:id`
+- `client/public/photos/lisbon-panorama-1280.jpg`: *"Alfama panoramic view
+  Lisbon 12 2016 9702"* by Mariordo (Mario Roberto Durán Ortiz),
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) via
+  [Wikimedia Commons](https://commons.wikimedia.org/w/index.php?curid=58388136).
 
-Example request:
-
-```bash
-curl http://localhost:4000/api/itinerary/6b2a2ac91d9e4791eaef585d
-```
-
-Abridged saved-document response (`200`; Mongoose also adds `_id` fields to
-nested subdocuments, and stored `generated` does not include its own
-`destination` — the client uses the top-level `destination`):
-
-```json
-{
-  "_id": "6b2a2ac91d9e4791eaef585d",
-  "destination": "Lisbon",
-  "people": 2,
-  "daysCount": 1,
-  "budget": 100,
-  "interests": ["food"],
-  "generated": {
-    "totalBudget": 200,
-    "days": [
-      {
-        "day": 1,
-        "activities": ["…two activities as shown above…"]
-      }
-    ],
-    "budgetBreakdown": {
-      "totalBudget": 200,
-      "perDay": 200,
-      "categories": {
-        "food": 50,
-        "activities": 70,
-        "transport": 40,
-        "misc": 40
-      }
-    }
-  },
-  "createdAt": "2026-12-22T07:46:17.312Z",
-  "__v": 0
-}
-```
-
-Status codes: `400` malformed ID (`{"error":"Invalid itinerary id"}`), `404`
-unknown ID (`{"error":"Not found"}`), `500` unexpected fetch error.
-
-### `GET /api/local-experiences?destination=<city>`
-
-Checks the MongoDB cache for the lowercased destination first. On a miss or
-after 24 hours it geocodes with Nominatim (using `NOMINATIM_USER_AGENT`) and
-queries Geoapify Places for `catering.restaurant`, `tourism.attraction`,
-`commercial.arts_and_crafts`, and `entertainment.culture` within 10 km, then
-de-duplicates by name and caps results at 15.
-
-Example request:
-
-```bash
-curl "http://localhost:4000/api/local-experiences?destination=Lisbon"
-```
-
-Example response (`200`) with seeded sample data (live results have the same
-fields `name`, `address`, `category`, `lat`, `lon`):
-
-```json
-[
-  {
-    "name": "Sample Cafe Alpha",
-    "address": "1 Avenida Demo, Lisbon",
-    "category": "catering.restaurant",
-    "lat": 38.7,
-    "lon": -9.1
-  }
-]
-```
-
-Status codes: `400` missing, blank, or over-100-character destination; `404`
-`{"error":"Could not locate destination"}`; `500`
-`{"error":"Failed to fetch local experiences"}`.
-
-### Error responses
-
-Errors use a JSON `error` field; validation errors also include `details`:
-
-| Status | When | Example body |
-| --- | --- | --- |
-| `400` | Invalid itinerary input | `{"error":"destination is required; days must be an integer between 1 and 30","details":["destination is required","days must be an integer between 1 and 30"]}` |
-| `400` | Malformed itinerary ID | `{"error":"Invalid itinerary id"}` |
-| `400` | Malformed JSON body | `{"error":"Invalid JSON body"}` |
-| `404` | Unknown itinerary or destination | `{"error":"Not found"}` or `{"error":"Could not locate destination"}` |
-| `413` | JSON body over the size limit | `{"error":"Request body too large"}` |
-| `429` | `/api` rate limit exceeded | `{"error":"Too many requests, please try again later."}` |
-| `500` | Unexpected server or persistence error | e.g. `{"error":"Failed to save itinerary"}` |
-
-## Tests and CI
-
-Run the full local check suite from the repository root:
-
-```bash
-# Server: lint, tests, and dependency audit
-(cd server && npm run lint && npm test && npm audit --audit-level=moderate)
-
-# Client: lint, production build, and dependency audit
-(cd client && npm run lint && npm run build && npm audit --audit-level=moderate)
-```
-
-- **Server tests:** 44 tests in 9 files run with Node's built-in test runner and
-  Supertest. They cover itinerary generation and sample fallback, save/load and
-  `GET` status codes, validation boundaries, environment-loading order,
-  prompt-injection separation, CORS, JSON body limits, rate limiting, `/health`,
-  local-experience route behavior, and the Nominatim User-Agent. External calls
-  (Gemini, Axios, and in some tests the local-experience service/model) are
-  stubbed where needed.
-- **Disposable database:** locally, tests spawn a temporary `mongod` on a random
-  port in a temporary directory and delete it afterwards, so the development
-  database is never touched. In CI, `SAFAR_TEST_MONGO_URI` points the suite at
-  the `mongo:7` service container; tests drop their database between cases.
-- **Client checks:** ESLint and a Vite production build. There is currently no
-  automated client unit or browser test suite.
-- **CI workflow:** `.github/workflows/ci.yml` runs on pushes to `main` and
-  `fix/audit` and on pull requests to `main`. It has four jobs: server lint,
-  client lint + build, server tests with a MongoDB 7 service, and dependency
-  audits (`npm audit --audit-level=moderate` in both packages). Node 22 is used.
-- **Audit history:** `KNOWN_ISSUES.md` records the original audit findings, the
-  fixes applied, and the tests that cover them.
-
-## Security measures
-
-- **No implicit auth:** there is no login system; every endpoint is public.
-  Saved itinerary IDs are identifiers, not secrets.
-- **CORS allow-list:** only origins in `CORS_ORIGINS` receive CORS headers;
-  origins outside the list are not reflected. Requests without an `Origin`
-  header (such as curl and `/health`) get no CORS headers.
-- **Request size limit:** `express.json` uses `JSON_BODY_LIMIT` (default `10kb`);
-  oversized bodies return `413` JSON and malformed JSON returns `400` JSON.
-- **Rate limiting:** `/api/*` requests are limited per IP in memory (default 100
-  requests per 15 minutes) and return `429` JSON. `/health` is intentionally not
-  rate limited.
-- **Input validation:** destination, days, people, budget, and interests are
-  validated before generation, saving, or local-place lookup; saved IDs must
-  match a 24-character hex ObjectId pattern before querying MongoDB.
-- **Prompt-injection separation:** untrusted user input is escaped and placed in
-  a JSON `<user_input>` data block; external place data is sanitized inside
-  `<local_places>`; instructions explicitly forbid treating either block as
-  instructions.
-- **Configuration hygiene:** `dotenv` loads `server/.env` before services read
-  configuration; only `VITE_API_URL` is exposed to the client bundle; real
-  `.env` files are git-ignored.
-- **Provider etiquette:** Nominatim requests send an identifying
-  `NOMINATIM_USER_AGENT`; set it to your own app name and contact before
-  deploying.
-- **Dependency and CI checks:** ESLint, API tests, production build, and
-  `npm audit --audit-level=moderate` run in CI; `KNOWN_ISSUES.md` documents the
-  audit baseline and fixes.
-
-## Limitations
-
-- **No login or authentication:** there are no accounts, sessions, or auth
-  tokens. Anyone with an itinerary ID can retrieve that itinerary. Do not store
-  sensitive or private data, and add authentication, access control, and network
-  protections before exposing the service publicly.
-- **In-memory rate limiter:** `express-rate-limit` uses its default in-memory
-  store; counters are per process and reset on restart, so they are not shared
-  across multiple server instances.
-- **Sample fallback is not AI output:** the deterministic fallback itinerary is
-  illustrative sample data. With a real key, itinerary quality depends on the
-  configured Gemini model; response JSON is parsed, but its full shape is not
-  independently schema-validated.
-- **External place dependencies:** local experiences require network access and
-  a working Geoapify key; Nominatim and Geoapify availability, coverage, and
-  usage policies apply. Cache freshness is fixed at 24 hours and there is no map
-  view or manual cache refresh.
-- **Not implemented:** weather-aware replanning, bookings, payments, reviews,
-  sharing links, user profiles, itinerary editing/deletion, and multi-language
-  UI. See the planned items below.
-- **MVP operations:** no production deployment configuration, observability,
-  or backup tooling is included; the client has no automated test suite.
-
-## Roadmap (planned)
-
-These items are **planned and not implemented** in this MVP:
-
-- Accounts and authentication, with ownership and access control for saved
-  itineraries.
-- Weather-aware itinerary adjustments and replanning.
-- Shared rate-limit storage for multi-instance deployments.
-- Itinerary editing, deletion, and listing.
-- A map view and manual refresh for local experiences.
-- Automated browser end-to-end tests in CI.
-
-## Contributing
-
-1. Describe the bug or change you want to make in an issue or pull request.
-2. Create a focused branch for the change.
-3. Never commit `.env` files, real API keys, or temporary verification
-   artifacts (`artifacts/` and root-level `screenshots/` are ignored).
-4. Run the lint, test, build, and audit commands listed under
-   [Tests and CI](#tests-and-ci) before opening a pull request.
-5. Keep pull requests small and include a summary plus test evidence.
-
-By contributing, you agree that your contributions are licensed under the
-project's MIT License.
+See also [`client/public/photos/CREDITS.md`](client/public/photos/CREDITS.md).
 
 ## License
 
-This project is licensed under the **MIT License**, Copyright (c) 2026
-**Alshadh**. See [LICENSE](LICENSE) for the full text. Both `server/package.json`
-and `client/package.json` declare `"license": "MIT"`.
-
-Third-party dependencies remain under their own licenses. A license check of
-the installed dependencies found MIT, Apache-2.0, ISC, BSD-2-Clause,
-BSD-3-Clause, BlueOak-1.0.0, and MPL-2.0 (for `lightningcss` build packages);
-no GPL or AGPL packages were found. Exact versions are recorded in each
-`package-lock.json`.
-
-The original **Safar MVP** logo (`docs/logos/safar.svg`) is project artwork
-covered by this project's MIT License. The **Smart India Hackathon (SIH)** and
-**Jain University** names and logos belong to their respective owners, are
-**not covered by this project's MIT License**, and do not imply endorsement,
-partnership, or affiliation. The MIT License badge
-(`docs/logos/mit-license.svg`) is a plain text badge and does not use the
-Massachusetts Institute of Technology logo.
+This project is licensed under the [MIT License](LICENSE). The Smart India
+Hackathon and Jain University logos remain the property of their respective
+owners and are excluded from the MIT License.
