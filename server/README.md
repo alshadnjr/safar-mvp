@@ -1,7 +1,22 @@
 # Server (Express + Mongoose)
 
 Express 4 + Mongoose 9 API for Safar MVP. Requires **Node.js ≥ 22.0.0** and
-MongoDB. There is **no login or authentication**; all endpoints are public.
+MongoDB.
+
+Accounts use scrypt password hashes and server-side sessions. The raw session
+token lives only in the `safar_session` cookie (httpOnly, SameSite=Lax, Secure
+when `NODE_ENV=production`); MongoDB stores its SHA-256 hash. Save and read of
+saved itineraries require a signed-in user, and a trip is visible only to its
+owner (another user gets `404`). Auth endpoints:
+
+- `POST /api/auth/signup` with `{ email, password }` creates an account and session (`201`).
+- `POST /api/auth/login` with `{ email, password }` rotates the session (`200`).
+- `POST /api/auth/logout` deletes the session and clears the cookie (`204`).
+- `GET /api/auth/me` returns the signed-in user or `401`.
+
+Login and signup are rate-limited per IP (`AUTH_LOGIN_RATE_LIMIT_MAX`,
+`AUTH_SIGNUP_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_MS`). Session lifetime is
+`SESSION_TTL_DAYS` (default 14).
 
 ## Quick start
 

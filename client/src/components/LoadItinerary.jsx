@@ -1,7 +1,8 @@
 import React, { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { getItinerary, getApiErrorMessage } from '../api'
 
-export default function LoadItinerary({ onLoad }) {
+export default function LoadItinerary({ onLoad, signedIn }) {
   const [id, setId] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -20,10 +21,25 @@ export default function LoadItinerary({ onLoad }) {
       onLoad(data)
     } catch (err) {
       console.error(err)
-      setError(getApiErrorMessage(err, 'Could not load the saved itinerary. Check the id and try again.'))
+      setError(
+        err?.response?.status === 401
+          ? 'Sign in to load saved trips.'
+          : getApiErrorMessage(err, 'Could not load the saved itinerary. Check the id and try again.'),
+      )
     } finally {
       setLoading(false)
     }
+  }
+
+  if (!signedIn) {
+    return (
+      <section className="panel">
+        <h2 className="panel-title">Load saved itinerary</h2>
+        <p className="muted">
+          <Link to="/login">Sign in</Link> to load trips saved to your account.
+        </p>
+      </section>
+    )
   }
 
   return (

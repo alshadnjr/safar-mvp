@@ -3,7 +3,7 @@ import { generateItinerary, saveItinerary, getApiErrorMessage } from '../api'
 
 const INTERESTS = ['food', 'culture', 'adventure', 'relax', 'nature']
 
-export default function ItineraryForm({ onResult }) {
+export default function ItineraryForm({ onResult, signedIn }) {
   const [destination, setDestination] = useState('')
   const [days, setDays] = useState(3)
   const [budget, setBudget] = useState(100)
@@ -59,7 +59,10 @@ export default function ItineraryForm({ onResult }) {
       console.error(err)
       setNotice({
         type: 'error',
-        message: getApiErrorMessage(err, 'Could not save the itinerary. Please try again.'),
+        message:
+          err?.response?.status === 401
+            ? 'Sign in to save trips, then press Save again.'
+            : getApiErrorMessage(err, 'Could not save the itinerary. Please try again.'),
       })
     } finally {
       setSaving(false)
@@ -110,7 +113,7 @@ export default function ItineraryForm({ onResult }) {
           {loading ? 'Generating…' : 'Generate'}
         </button>
         <button type="button" onClick={save} className="btn-secondary" disabled={busy || !destination.trim()}>
-          {saving ? 'Saving…' : 'Save'}
+          {saving ? 'Saving…' : signedIn ? 'Save' : 'Sign in to save'}
         </button>
       </div>
 

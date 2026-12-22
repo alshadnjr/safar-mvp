@@ -3,6 +3,7 @@ const router = express.Router();
 const Itinerary = require('../models/Itinerary');
 const { generateItinerary } = require('../services/itinerary');
 const { validateItineraryInput } = require('../validation');
+const { requireAuth } = require('../auth/session');
 
 const OBJECT_ID_PATTERN = /^[a-fA-F0-9]{24}$/;
 
@@ -74,8 +75,8 @@ router.post('/', async (req, res) => {
   }
 });
 
-// POST /api/itinerary/save -> generate + save to DB
-router.post('/save', async (req, res) => {
+// POST /api/itinerary/save -> generate + save to DB (signed-in users only)
+router.post('/save', requireAuth, async (req, res) => {
   const validation = validateItineraryInput(req.body);
   if (!validation.valid) return sendValidationError(res, validation);
 
@@ -90,6 +91,7 @@ router.post('/save', async (req, res) => {
     }
 
     const doc = new Itinerary({
+      ownerId: req.user.id,
       destination: input.destination,
       people: input.people,
       daysCount: input.days,
@@ -105,15 +107,16 @@ router.post('/save', async (req, res) => {
   }
 });
 
-// GET /api/itinerary/:id -> retrieve saved itinerary
-router.get('/:id', async (req, res) => {
+// GET /api/itinerary/:id -> retrieve a saved itinerary owned by the signed-in user.
+// Another user's id looks the same as a missing one (404).
+router.get('/:id', requireAuth, async (req, res) => {
   const { id } = req.params;
   if (!OBJECT_ID_PATTERN.test(id)) {
     return res.status(400).json({ error: 'Invalid itinerary id' });
   }
 
   try {
-    const doc = await Itinerary.findById(id).lean();
+    const doc = await Itinerary.findOne({ _id: id, ownerId: req.user.id }).lean();
     if (!doc) return res.status(404).json({ error: 'Not found' });
     return res.json(doc);
   } catch (err) {
