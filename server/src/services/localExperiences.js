@@ -1,6 +1,15 @@
 const axios = require('axios');
 const LocalExperience = require('../models/LocalExperience');
 
+// Nominatim requires a valid identifying User-Agent. Deployers should set
+// NOMINATIM_USER_AGENT with their app name and contact details.
+const DEFAULT_NOMINATIM_USER_AGENT = 'SafarMVP/1.0 (https://github.com/alshadnjr/safar-mvp)';
+
+function getNominatimUserAgent() {
+  const configured = process.env.NOMINATIM_USER_AGENT;
+  return configured && configured.trim() ? configured.trim() : DEFAULT_NOMINATIM_USER_AGENT;
+}
+
 async function getLocalExperiences(destination) {
   const destLower = destination.toLowerCase().trim();
   
@@ -16,8 +25,8 @@ async function getLocalExperiences(destination) {
     const nominatimUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(destination)}&format=json&limit=1`;
     const geoResponse = await axios.get(nominatimUrl, {
       headers: {
-        'User-Agent': 'SafarApp/1.0 (contact: your-email @go/pkg/mod/golang.org/x/exp@v0.0.0-20250620022241-b7579e27df2b/cmd/gorelease/testdata/mod/example.com_basic_v0.0.1.txt)'
-      }
+        'User-Agent': getNominatimUserAgent(),
+      },
     });
 
     if (!geoResponse.data || geoResponse.data.length === 0) {
@@ -93,4 +102,4 @@ async function getLocalExperiences(destination) {
   }
 }
 
-module.exports = { getLocalExperiences };
+module.exports = { getLocalExperiences, getNominatimUserAgent };

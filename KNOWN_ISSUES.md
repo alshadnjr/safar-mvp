@@ -38,8 +38,8 @@ The CI `audit` job now passes.
 | Invalid itinerary id returns 500 instead of 400 | `server/src/routes/itinerary.js` | `server/test/itinerary.test.js` (400 test, passing) | **Stage 4 (done)** |
 | User text interpolated into Gemini prompt as instructions | `server/src/services/itinerary.js` | `server/test/prompt.test.js` (passing) | **Stage 4 (done)** |
 | CORS open to all origins, no rate limit, unbounded JSON body | `server/src/app.js` | `server/test/cors.test.js`, `ratelimit.test.js`, `bodylimit.test.js` (passing) | **Stage 5 (done)** |
-| Broken Nominatim `User-Agent` | `server/src/services/localExperiences.js` | (covered in Stage 6) | Stage 6 |
-| Hardcoded API URL in client | `client/src/components/ItineraryForm.jsx` | (covered in Stage 6) | Stage 6 |
+| Broken Nominatim `User-Agent` | `server/src/services/localExperiences.js` | `server/test/nominatimUserAgent.test.js` (passing) | **Stage 6 (done)** |
+| Hardcoded API URL in client | `client/src/api.js` (`VITE_API_URL`) | build with custom `VITE_API_URL` inlines it (verified) | **Stage 6 (done)** |
 | Destination input missing `type="text"` | `client/src/components/ItineraryForm.jsx` | (covered in Stage 7) | Stage 7 |
 | Budget bar segments invisible (`flex` given raw numbers, not `%`) | `client/src/App.jsx` | (covered in Stage 7) | Stage 7 |
 | No UI for local experiences / saved itinerary / loading state / `alert()` | `client/src/` | (covered in Stage 7) | Stage 7 |

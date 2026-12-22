@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import axios from 'axios'
+import { generateItinerary, saveItinerary } from '../api'
 
 const INTERESTS = ['food', 'culture', 'adventure', 'relax', 'nature']
 
@@ -19,8 +19,8 @@ export default function ItineraryForm({ onResult }) {
     e.preventDefault()
     try {
       const payload = { destination, days: Number(days), budget: Number(budget), people: Number(people), interests }
-      const res = await axios.post('http://localhost:4000/api/itinerary', payload)
-      onResult(res.data)
+      const data = await generateItinerary(payload)
+      onResult(data)
     } catch (err) {
       console.error(err)
       alert('Request failed. Ensure the server is running on port 4000')
@@ -31,9 +31,9 @@ export default function ItineraryForm({ onResult }) {
     setSaving(true)
     try {
       const payload = { destination, days: Number(days), budget: Number(budget), people: Number(people), interests }
-      const res = await axios.post('http://localhost:4000/api/itinerary/save', payload)
-      onResult(res.data.generated)
-      alert('Saved with id: ' + res.data.id)
+      const data = await saveItinerary(payload)
+      onResult(data.generated)
+      alert('Saved with id: ' + data.id)
     } catch (err) {
       console.error(err)
       alert('Save failed')
