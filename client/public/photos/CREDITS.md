@@ -1,0 +1,1 @@
+- lisbon-panorama-1280.jpg: "Alfama panoramic view Lisbon 12 2016 9702" by Mariordo (Mario Roberto Durán Ortiz), CC BY-SA 4.0 (Wikimedia Commons) https://commons.wikimedia.org/w/index.php?curid=58388136
