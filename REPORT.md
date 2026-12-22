@@ -262,3 +262,28 @@ Total violation rule hits across 16 scans: 0
   Open-Meteo weather fetch and real (non-sample) replanning; production HTTPS /
   `trust proxy` / authenticated MongoDB deployment; `docs/demo.mp4` and
   `docs/demo.gif` were intentionally not regenerated or presented as current.
+
+### First CI run failure and per-file DB isolation fix
+
+The first GitHub Actions CI run on PR #2 (`51056448434`) passed `Server lint`,
+`Client lint`, and `Dependency audit`, but failed `Server tests (temp MongoDB)`
+(56 pass, 5 fail):
+
+- `auth.test.js` runs `dropDatabase()` in `beforeEach`.
+- CI sets a single shared `SAFAR_TEST_MONGO_URI` (`safar_ci_test`) while
+  `node --test test/*.test.js` runs test files in parallel.
+- Concurrent suites wiped each other's users and sessions mid-test, causing 4
+  failures in `auth.test.js` and 1 in `itinerary.test.js`.
+
+Fix in `server/test/helpers/tempMongo.js`:
+- When `SAFAR_TEST_MONGO_URI` is set, derive a unique database name per test
+  file (`<base>_<pid>_<randomHex>`, capped at 63 characters) and drop only that
+  database inside `stop()` via a short-lived Mongoose connection.
+- Local temporary `mongod` behaviour (when `SAFAR_TEST_MONGO_URI` is unset) is
+  unchanged. No tests were skipped, weakened, or removed.
+
+Local verification before pushing:
+- `npm test` with `SAFAR_TEST_MONGO_URI` (3 consecutive runs against a
+  temporary `mongod`): 61/61 pass, 0 fail, 0 skipped on each run.
+- `npm test` without `SAFAR_TEST_MONGO_URI`: 61/61 pass, 0 fail, 0 skipped.
+- `server && npm run lint`: passed, exit 0.
