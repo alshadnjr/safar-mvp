@@ -94,10 +94,11 @@ Console errors in each run are only the expected 404 from the second-user
 404 test (the app logs the failed fetch). OSM tile requests aborted on tab
 switch are the browser cancelling tile loads, not a rendering failure.
 
-Screenshots (54 PNGs) are saved in `docs/screenshots/e2e/`, covering home,
+Screenshots (54 PNGs) were originally captured in `docs/screenshots/e2e/`, covering home,
 signup, login, planner, saved trip, second-user denied, sample
 timeline/map/replan/replan-accepted, and logged-out at both viewports and
-themes. The `*-sample-map-after-tab.png` pair covers the mobile Map tab.
+themes. Those bulk QA captures were removed before opening the pull request;
+the curated current screenshots remain in `docs/screenshots/readme/`.
 
 ## 4. Critique against DESIGN.md and fixes
 

@@ -142,8 +142,7 @@ Captured from the current build after the accessibility fixes (`bce767e`).
 | ![Login screen](docs/screenshots/readme/login-desktop.png) | ![Planner home](docs/screenshots/readme/home-desktop.png) | ![Sample trip mobile](docs/screenshots/readme/sample-trip-mobile.png) |
 
 > Note: `/trips/sample` renders bundled illustrative Lisbon data with weather
-> clearly marked as **Sample forecast**. Additional end-to-end QA screenshots
-> live in `docs/screenshots/e2e/`.
+> clearly marked as **Sample forecast**.
 
 ## Architecture
 
