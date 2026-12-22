@@ -34,11 +34,9 @@ The CI `audit` job now passes.
 | Finding | Location | Test pinning current behaviour | Fixed in |
 | --- | --- | --- | --- |
 | `GEMINI_API_KEY` read before `dotenv.config()` | `server/src/index.js`, `server/src/services/itinerary.js` | `server/test/env.test.js` (regression, passing) | **Stage 2 (done)** |
-| No input validation: `days` 0 or huge accepted | `server/src/routes/itinerary.js` | `server/test/itinerary.test.js` `[KNOWN BUG: should be 400]` | Stage 4 |
-| No input validation: negative `budget` accepted | `server/src/routes/itinerary.js` | `server/test/itinerary.test.js` `[KNOWN BUG: should be 400]` | Stage 4 |
-| No input validation: negative `people` accepted | `server/src/routes/itinerary.js` | `server/test/itinerary.test.js` `[KNOWN BUG: should be 400]` | Stage 4 |
-| Invalid itinerary id returns 500 instead of 400 | `server/src/routes/itinerary.js` | `server/test/itinerary.test.js` `[KNOWN BUG: should be 400]` | Stage 4 |
-| User text interpolated into Gemini prompt as instructions | `server/src/services/itinerary.js` | (covered in Stage 4) | Stage 4 |
+| No input validation: `days` 1-30, `people` 1-50, `budget` ≥ 0, trimmed/length-limited destination, interests | `server/src/validation.js`, routes | `server/test/itinerary.test.js`, `server/test/localExperiences.test.js` (passing) | **Stage 4 (done)** |
+| Invalid itinerary id returns 500 instead of 400 | `server/src/routes/itinerary.js` | `server/test/itinerary.test.js` (400 test, passing) | **Stage 4 (done)** |
+| User text interpolated into Gemini prompt as instructions | `server/src/services/itinerary.js` | `server/test/prompt.test.js` (passing) | **Stage 4 (done)** |
 | CORS open to all origins, no rate limit, unbounded JSON body | `server/src/app.js` | (covered in Stage 5) | Stage 5 |
 | Broken Nominatim `User-Agent` | `server/src/services/localExperiences.js` | (covered in Stage 6) | Stage 6 |
 | Hardcoded API URL in client | `client/src/components/ItineraryForm.jsx` | (covered in Stage 6) | Stage 6 |

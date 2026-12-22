@@ -114,39 +114,110 @@ describe('POST /api/itinerary', () => {
     assert.equal(res.status, 400);
   });
 
-  // KNOWN BUG (tracked in KNOWN_ISSUES.md): these inputs are accepted today and
-  // should return 400 after Stage 4 adds validation. Tests intentionally record
-  // current behaviour so the regression is visible when it is fixed.
-  it('accepts days=0 today [KNOWN BUG: should be 400]', async () => {
+  it('rejects days=0 with 400', async () => {
     const res = await request(app)
       .post('/api/itinerary')
       .send({ destination: 'Zero Days', days: 0, budget: 100, people: 1 });
-    assert.equal(res.status, 200);
-    assert.equal(res.body.days.length, 0);
+    assert.equal(res.status, 400);
   });
 
-  it('accepts a huge days value today [KNOWN BUG: should be 400]', async () => {
+  it('rejects days above 30 (including huge values) with 400', async () => {
+    for (const days of [31, 1000]) {
+      const res = await request(app)
+        .post('/api/itinerary')
+        .send({ destination: 'Huge Days', days, budget: 100, people: 1 });
+      assert.equal(res.status, 400);
+    }
+  });
+
+  it('rejects non-integer days with 400', async () => {
     const res = await request(app)
       .post('/api/itinerary')
-      .send({ destination: 'Huge Days', days: 1000, budget: 100, people: 1 });
-    assert.equal(res.status, 200);
-    assert.equal(res.body.days.length, 1000);
+      .send({ destination: 'Frac Days', days: 2.5, budget: 100, people: 1 });
+    assert.equal(res.status, 400);
   });
 
-  it('accepts a negative budget today [KNOWN BUG: should be 400]', async () => {
+  it('accepts boundary days values 1 and 30', async () => {
+    for (const days of [1, 30]) {
+      const res = await request(app)
+        .post('/api/itinerary')
+        .send({ destination: 'Boundary Days', days, budget: 100, people: 1 });
+      assert.equal(res.status, 200);
+      assert.equal(res.body.days.length, days);
+    }
+  });
+
+  it('rejects a negative budget with 400', async () => {
     const res = await request(app)
       .post('/api/itinerary')
       .send({ destination: 'Negative Budget', days: 1, budget: -50, people: 1 });
-    assert.equal(res.status, 200);
-    assert.equal(res.body.totalBudget, -50);
+    assert.equal(res.status, 400);
   });
 
-  it('accepts negative people today [KNOWN BUG: should be 400]', async () => {
+  it('accepts a zero budget', async () => {
     const res = await request(app)
       .post('/api/itinerary')
-      .send({ destination: 'Negative People', days: 1, budget: 100, people: -2 });
+      .send({ destination: 'Free Trip', days: 1, budget: 0, people: 1 });
     assert.equal(res.status, 200);
-    assert.equal(res.body.totalBudget, -200);
+    assert.equal(res.body.totalBudget, 0);
+  });
+
+  it('rejects a non-numeric budget with 400', async () => {
+    const res = await request(app)
+      .post('/api/itinerary')
+      .send({ destination: 'String Budget', days: 1, budget: '100', people: 1 });
+    assert.equal(res.status, 400);
+  });
+
+  it('rejects negative people, zero people, people above 50 and non-integers with 400', async () => {
+    for (const people of [-2, 0, 51, 2.5]) {
+      const res = await request(app)
+        .post('/api/itinerary')
+        .send({ destination: 'Bad People', days: 1, budget: 100, people });
+      assert.equal(res.status, 400);
+    }
+  });
+
+  it('accepts boundary people values 1 and 50', async () => {
+    for (const people of [1, 50]) {
+      const res = await request(app)
+        .post('/api/itinerary')
+        .send({ destination: 'Boundary People', days: 1, budget: 10, people });
+      assert.equal(res.status, 200);
+      assert.equal(res.body.totalBudget, 10 * people);
+    }
+  });
+
+  it('rejects a whitespace-only destination with 400', async () => {
+    const res = await request(app)
+      .post('/api/itinerary')
+      .send({ destination: '   ', days: 1, budget: 100, people: 1 });
+    assert.equal(res.status, 400);
+  });
+
+  it('rejects a destination longer than 100 characters with 400', async () => {
+    const res = await request(app)
+      .post('/api/itinerary')
+      .send({ destination: 'x'.repeat(101), days: 1, budget: 100, people: 1 });
+    assert.equal(res.status, 400);
+  });
+
+  it('trims the destination and interests before use and storage', async () => {
+    const res = await request(app)
+      .post('/api/itinerary')
+      .send({ destination: '  Trimmed City  ', days: 1, budget: 100, people: 1 });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.destination, 'Trimmed City');
+
+    const saveRes = await request(app)
+      .post('/api/itinerary/save')
+      .send({ destination: '  Trimmed Save  ', days: 1, budget: 100, people: 1, interests: [' food '] });
+    assert.equal(saveRes.status, 200);
+
+    const getRes = await request(app).get(`/api/itinerary/${saveRes.body.id}`);
+    assert.equal(getRes.status, 200);
+    assert.equal(getRes.body.destination, 'Trimmed Save');
+    assert.deepEqual(getRes.body.interests, ['food']);
   });
 });
 
@@ -187,10 +258,8 @@ describe('GET /api/itinerary/:id', () => {
     assert.equal(res.status, 404);
   });
 
-  // KNOWN BUG (tracked in KNOWN_ISSUES.md): a malformed id currently produces a
-  // Mongoose CastError that is mapped to 500. It should be a 400 after Stage 4.
-  it('returns 500 for a malformed id today [KNOWN BUG: should be 400]', async () => {
+  it('returns 400 for a malformed id', async () => {
     const res = await request(app).get('/api/itinerary/not-a-valid-object-id');
-    assert.equal(res.status, 500);
+    assert.equal(res.status, 400);
   });
 });

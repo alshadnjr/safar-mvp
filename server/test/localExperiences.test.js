@@ -31,6 +31,25 @@ describe('GET /api/local-experiences', () => {
     assert.match(res.body.error, /destination/i);
   });
 
+  it('rejects a whitespace-only destination with 400', async () => {
+    const res = await request(app).get('/api/local-experiences').query({ destination: '   ' });
+    assert.equal(res.status, 400);
+  });
+
+  it('rejects a destination longer than 100 characters with 400', async () => {
+    const res = await request(app).get('/api/local-experiences').query({ destination: 'x'.repeat(101) });
+    assert.equal(res.status, 400);
+  });
+
+  it('trims the destination before calling the service', async () => {
+    serviceImpl = async (destination) => {
+      assert.equal(destination, 'Lisbon');
+      return [];
+    };
+    const res = await request(app).get('/api/local-experiences').query({ destination: '  Lisbon  ' });
+    assert.equal(res.status, 200);
+  });
+
   it('returns local experiences for a destination', async () => {
     serviceImpl = async (destination) => {
       assert.equal(destination, 'Lisbon');

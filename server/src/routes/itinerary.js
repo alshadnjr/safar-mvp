@@ -2,6 +2,9 @@ const express = require('express');
 const router = express.Router();
 const Itinerary = require('../models/Itinerary');
 const { generateItinerary } = require('../services/itinerary');
+const { validateItineraryInput } = require('../validation');
+
+const OBJECT_ID_PATTERN = /^[a-fA-F0-9]{24}$/;
 
 // Helper: generate dummy itinerary based on input (Fallback)
 function generateDummyItinerary({ destination, days = 1, budget = 0, people = 1, interests = [] }) {
@@ -51,41 +54,47 @@ function generateDummyItinerary({ destination, days = 1, budget = 0, people = 1,
   };
 }
 
+function sendValidationError(res, result) {
+  return res.status(400).json({ error: result.errors.join('; '), details: result.errors });
+}
+
 // POST /api/itinerary -> returns generated itinerary
 router.post('/', async (req, res) => {
-  const { destination, days, budget, people, interests } = req.body || {};
-  if (!destination) return res.status(400).json({ error: 'destination is required' });
-  
+  const validation = validateItineraryInput(req.body);
+  if (!validation.valid) return sendValidationError(res, validation);
+  const input = validation.value;
+
   try {
-    const generated = await generateItinerary({ destination, days, budget, people, interests });
+    const generated = await generateItinerary(input);
     return res.json(generated);
   } catch (err) {
     console.error('Gemini failed, falling back to dummy:', err.message);
-    const generated = generateDummyItinerary({ destination, days, budget, people, interests });
+    const generated = generateDummyItinerary(input);
     return res.json(generated);
   }
 });
 
 // POST /api/itinerary/save -> generate + save to DB
 router.post('/save', async (req, res) => {
+  const validation = validateItineraryInput(req.body);
+  if (!validation.valid) return sendValidationError(res, validation);
+
   try {
-    const { destination, days, budget, people, interests } = req.body || {};
-    if (!destination) return res.status(400).json({ error: 'destination is required' });
-    
+    const input = validation.value;
     let generated;
     try {
-      generated = await generateItinerary({ destination, days, budget, people, interests });
+      generated = await generateItinerary(input);
     } catch (err) {
       console.error('Gemini failed during save, falling back to dummy:', err.message);
-      generated = generateDummyItinerary({ destination, days, budget, people, interests });
+      generated = generateDummyItinerary(input);
     }
 
     const doc = new Itinerary({
-      destination,
-      people,
-      daysCount: days,
-      budget,
-      interests,
+      destination: input.destination,
+      people: input.people,
+      daysCount: input.days,
+      budget: input.budget,
+      interests: input.interests,
       generated,
     });
     await doc.save();
@@ -98,8 +107,13 @@ router.post('/save', async (req, res) => {
 
 // GET /api/itinerary/:id -> retrieve saved itinerary
 router.get('/:id', async (req, res) => {
+  const { id } = req.params;
+  if (!OBJECT_ID_PATTERN.test(id)) {
+    return res.status(400).json({ error: 'Invalid itinerary id' });
+  }
+
   try {
-    const doc = await Itinerary.findById(req.params.id).lean();
+    const doc = await Itinerary.findById(id).lean();
     if (!doc) return res.status(404).json({ error: 'Not found' });
     return res.json(doc);
   } catch (err) {
