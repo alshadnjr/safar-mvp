@@ -72,7 +72,7 @@ describe('POST /api/auth/signup', () => {
     const stored = await User.findOne({ email: 'mixedcase@example.com' }).select('+passwordHash').lean();
     assert.ok(stored, 'user row exists');
     assert.notEqual(stored.passwordHash, PASSWORD);
-    assert.match(stored.passwordHash, /^scrypt\$16384\$8\$1\$/);
+    assert.match(stored.passwordHash, /^scrypt\$131072\$8\$1\$/);
     assert.equal(stored.passwordHash.includes(PASSWORD), false);
 
     const cookie = sessionCookie(res);

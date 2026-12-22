@@ -3,7 +3,7 @@ const { promisify } = require('node:util');
 
 const scrypt = promisify(crypto.scrypt);
 const KEY_LENGTH = 64;
-const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+const SCRYPT_PARAMS = { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 };
 const DUMMY_SALT = Buffer.alloc(16, 0);
 
 async function hashPassword(password) {
