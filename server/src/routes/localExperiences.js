@@ -1,17 +1,17 @@
 const express = require('express');
 const router = express.Router();
 const { getLocalExperiences } = require('../services/localExperiences');
+const { validateDestination } = require('../validation');
 
 // GET /api/local-experiences?destination=<city>
 router.get('/', async (req, res) => {
-  const { destination } = req.query;
-  
-  if (!destination) {
-    return res.status(400).json({ error: 'Destination is required' });
+  const destinationResult = validateDestination(req.query.destination);
+  if (!destinationResult.valid) {
+    return res.status(400).json({ error: destinationResult.error });
   }
 
   try {
-    const results = await getLocalExperiences(destination);
+    const results = await getLocalExperiences(destinationResult.value);
     return res.json(results);
   } catch (error) {
     console.error('Route error in /api/local-experiences:', error.message);

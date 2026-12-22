@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="safar-title safar-desc">
+  <title id="safar-title">Safar MVP</title>
+  <desc id="safar-desc">A white winding travel route and a golden location pin inside a rounded indigo-to-teal badge.</desc>
+  <defs>
+    <linearGradient id="safar-bg" x1="18" y1="12" x2="110" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6366F1"/>
+      <stop offset="1" stop-color="#0D9488"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="30" fill="url(#safar-bg)"/>
+  <path d="M26 91c12-20 25-1 38-19 9-13 19-12 28-28" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="26" cy="91" r="6.5" fill="#FDE68A"/>
+  <path d="M96.5 21c-11.9 0-21.5 9.6-21.5 21.5C75 58 96.5 77 96.5 77S118 58 118 42.5C118 30.6 108.4 21 96.5 21Z" fill="#FBBF24" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round"/>
+  <circle cx="96.5" cy="42.5" r="7.5" fill="#FFFFFF"/>
+</svg>
