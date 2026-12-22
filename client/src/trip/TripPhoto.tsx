@@ -15,7 +15,7 @@ export default function TripPhoto({ trip }: TripPhotoProps) {
   }, [photo?.imageUrl])
 
   const showFallback = !photo || failed
-  const budgetTotal = Object.values(trip.budgetBreakdown.categories).reduce((a, b) => a + b, 0)
+  const budgetTotal = trip.budgetBreakdown.totalBudget
 
   return (
     <header className={`trip-header${showFallback ? ' is-fallback' : ''}`}>

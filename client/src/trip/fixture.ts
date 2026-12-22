@@ -121,17 +121,6 @@ const days: TripDay[] = [
         locked: false,
         source: 'ai',
       }),
-      activity({
-        id: 'a9',
-        time: '12:30',
-        title: 'Seafood lunch by the marina',
-        description: 'Grilled fish and a jug of green wine looking over the boats.',
-        category: 'Food',
-        place: { name: 'Marina de Cascais', lat: 38.6926, lon: -9.4204 },
-        estimatedCost: 4200,
-        locked: false,
-        source: 'ai',
-      }),
     ],
   },
   {

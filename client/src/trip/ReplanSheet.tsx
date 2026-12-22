@@ -82,7 +82,7 @@ export default function ReplanSheet({
           <p className="provenance provenance-demo">
             <Flask size={18} aria-hidden="true" />
             <span>
-              <strong>Demo forecast — sample data, not real weather.</strong> This proposal is a demonstration, not a
+              <strong>Demo forecast: sample data, not real weather.</strong> This proposal is a demonstration, not a
               weather forecast.
             </span>
           </p>

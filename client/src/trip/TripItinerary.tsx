@@ -225,7 +225,7 @@ export default function TripItinerary() {
                       {history.map((h, i) => (
                         <li key={`${h.acceptedAt}-${i}`}>
                           <span className={`chip ${h.forecastSource === 'demo' ? 'chip-demo' : ''}`}>
-                            {h.forecastSource === 'demo' ? 'Demo forecast — not real weather' : 'Real forecast'}
+                            {h.forecastSource === 'demo' ? 'Demo forecast: not real weather' : 'Real forecast'}
                           </span>
                           <span className="history-time">
                             Accepted {formatFetchedAt(h.acceptedAt, trip.weather.timezone)} (
@@ -290,7 +290,7 @@ export default function TripItinerary() {
                     {rainyDay === day.day && (
                       <p className="rain-note">
                         <Warning size={16} weight="fill" aria-hidden="true" />
-                        Rain forecast this day — outdoor stops may need replanning.
+                        Rain forecast this day. Outdoor stops may need replanning.
                       </p>
                     )}
                     {day.activities.length === 0 ? (

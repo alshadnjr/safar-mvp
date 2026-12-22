@@ -59,7 +59,7 @@ export default function WeatherStrip({ trip, onReviewReplan }: WeatherStripProps
       ) : (
         <div className="demo-panel" role="group" aria-labelledby="demo-heading">
           <p id="demo-heading" className="demo-label">
-            <Flask size={16} aria-hidden="true" /> Demo forecast — sample data, not real weather
+            <Flask size={16} aria-hidden="true" /> Demo forecast: sample data, not real weather
           </p>
           <p className="band-body">
             Switches the weather to a made-up scenario so replanning can be shown when the real forecast is calm.

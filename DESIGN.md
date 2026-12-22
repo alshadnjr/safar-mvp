@@ -1206,9 +1206,9 @@ Phase 1, the only screen built before the next approval: itinerary vertical
 slice.
 
 - Screen: `/trips/sample` using a clearly labelled fixture trip, no auth and no
-  backend changes yet. Fixture lives in `client/src/fixtures/tripSlice.js` and
-  is titled "Sample plan". This is sample data for the slice, not a hidden mock
-  in production.
+  backend changes yet. Fixture lives in `client/src/trip/fixture.ts` (TypeScript
+  per section 17) and is titled "Lisbon, 5 days" with a persistent "Sample plan"
+  label. This is sample data for the slice, not a hidden mock in production.
 - Content: header photo and credit, title, weather strip, route rail, five day
   blocks with 8 to 10 activities and estimates, map with OSM tiles, straight
   route polylines, shared selection, budget summary. Use real credited

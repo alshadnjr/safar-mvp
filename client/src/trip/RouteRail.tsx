@@ -39,7 +39,7 @@ export default function RouteRail({ days, selectedDay, onSelect, rainyDay, ready
                 type="button"
                 className={`rail-btn${selected ? ' is-selected' : ''}${rainy ? ' is-rainy' : ''}`}
                 aria-pressed={selected}
-                aria-label={`Day ${d.day}, ${formatShortDate(d.date)}${rainy ? ', rain warning' : ''}, ${d.activities.length} activities`}
+                aria-label={`Day ${d.day}, ${formatShortDate(d.date)}${rainy ? ', rain warning' : ''}, ${d.activities.length} ${d.activities.length === 1 ? 'activity' : 'activities'}`}
                 onClick={() => onSelect(d.day)}
               >
                 <span className="rail-marker">
