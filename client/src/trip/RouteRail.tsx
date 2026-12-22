@@ -39,11 +39,10 @@ export default function RouteRail({ days, selectedDay, onSelect, rainyDay, ready
                 type="button"
                 className={`rail-btn${selected ? ' is-selected' : ''}${rainy ? ' is-rainy' : ''}`}
                 aria-pressed={selected}
-                aria-label={`Day ${d.day}, ${formatShortDate(d.date)}${rainy ? ', rain warning' : ''}, ${d.activities.length} ${d.activities.length === 1 ? 'activity' : 'activities'}`}
                 onClick={() => onSelect(d.day)}
               >
                 <span className="rail-marker">
-                  <span className="rail-num">{String(d.day).padStart(2, '0')}</span>
+                  <span className="rail-num" aria-hidden="true">{String(d.day).padStart(2, '0')}</span>
                   {rainy && (
                     <span className="rail-warn" aria-hidden="true">
                       <Warning size={12} weight="fill" />
@@ -51,6 +50,11 @@ export default function RouteRail({ days, selectedDay, onSelect, rainyDay, ready
                   )}
                 </span>
                 <span className="rail-label">Day {d.day}</span>
+                <span className="sr-only">
+                  , {formatShortDate(d.date)}
+                  {rainy ? ', rain warning' : ''}, {d.activities.length}{' '}
+                  {d.activities.length === 1 ? 'activity' : 'activities'}
+                </span>
               </button>
             </li>
           )

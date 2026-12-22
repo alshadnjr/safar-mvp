@@ -18,7 +18,7 @@ html,body,#root{height:100%;margin:0}
 .app-root .interests{display:flex;gap:8px;flex-wrap:wrap}
 .app-root .interest{font-size:13px;color:var(--muted)}
 .app-root .buttons{display:flex;gap:8px}
-.app-root .btn-primary{background:var(--accent);border:none;color:white;padding:8px 12px;border-radius:8px}
+.app-root .btn-primary{background:#5b3df5;border:none;color:white;padding:8px 12px;border-radius:8px}
 .app-root .btn-secondary{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted);padding:8px 12px;border-radius:8px}
 
 .app-root .btn-primary:disabled,.app-root .btn-secondary:disabled{opacity:0.55;cursor:not-allowed}
