@@ -29,6 +29,10 @@ build/
 *.db
 uploads/
 
+# Local test artifacts and ad-hoc screenshots (documentation images under docs/ are tracked)
+/artifacts/
+/screenshots/
+
 # Local installer / excluded assets
 logo/
 *.app/
