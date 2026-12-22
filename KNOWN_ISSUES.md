@@ -19,15 +19,15 @@ Baseline (before Stage 3): **server** 3 critical, 6 high, 2 moderate (11 total);
   - resulting versions: express 4.22.3, qs 6.16.3, body-parser 1.20.9, proxy-addr 2.0.8, follow-redirects 1.16.3, mongoose 7.8.17
 - client: none (both issues require a Vite major bump)
 
-### Still open — requires a major upgrade (pending user approval)
+### Resolved by approved major upgrades (Stage 3, part 2)
 
-- server: `mongoose` 7.8.17 → 9.13.6 (critical `mongoose` + critical `mongodb`)
-- server: `nodemon` 2.0.22 → 3.1.14 (devDependency; high `nodemon`, `semver`, `simple-update-notifier`)
-- client: `vite` 5.4.21 → 8.4.5 (critical `vite` + moderate `esbuild`)
+- server: `mongoose` 7.8.17 → 9.13.6 (pulls `mongodb` 7.9.1) — clears critical `mongoose` + `mongodb`
+- server: `nodemon` 2.0.22 → 3.1.14 — clears high `nodemon`, `semver`, `simple-update-notifier`
+- server: scoped override `nodemon → minimatch@^11.0.21` — clears the moderate `minimatch` advisories pulled in by nodemon 3.1.14
+- client: `vite` 5.4.21 → 8.4.5 — clears critical `vite` + moderate `esbuild`
 
-Remaining after `npm audit fix`: **server** 2 critical, 3 high (5 total);
-**client** 1 critical, 1 moderate (2 total). The CI `audit` job stays red
-until the major upgrades above are approved and applied.
+Final after Stage 3: **server 0 vulnerabilities, client 0 vulnerabilities.**
+The CI `audit` job now passes.
 
 ## Known bugs (characterization tests)
 

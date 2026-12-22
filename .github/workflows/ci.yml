@@ -69,8 +69,7 @@ jobs:
       - run: npm test
 
   audit:
-    # Honest dependency audit gate. Expected to fail until Stage 3 fixes the
-    # vulnerabilities tracked in KNOWN_ISSUES.md (not suppressed).
+    # Honest dependency audit gate (fails CI on moderate+ advisories).
     name: Dependency audit
     runs-on: ubuntu-latest
     steps:
