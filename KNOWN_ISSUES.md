@@ -10,23 +10,24 @@ Status as of **Stage 1** (tests + lint + CI + lockfile).
 
 ## Dependency audit failures
 
-Current `npm audit` results (before `npm audit fix` in Stage 3):
+Baseline (before Stage 3): **server** 3 critical, 6 high, 2 moderate (11 total);
+**client** 1 critical, 0 high, 1 moderate (2 total).
 
-- **server:** 3 critical, 6 high, 2 moderate (11 total)
-- **client:** 1 critical, 0 high, 1 moderate (2 total)
+### Fixed by `npm audit fix` (Stage 3, no `--force`)
 
-The CI `audit` job reports these honestly and is expected to fail until Stage 3.
+- server: `body-parser` (high), `brace-expansion` (high), `follow-redirects` (high), `proxy-addr` (critical), `express` / `qs` (moderate)
+  - resulting versions: express 4.22.3, qs 6.16.3, body-parser 1.20.9, proxy-addr 2.0.8, follow-redirects 1.16.3, mongoose 7.8.17
+- client: none (both issues require a Vite major bump)
 
-### Expected to be fixed by `npm audit fix` (no `--force`)
+### Still open — requires a major upgrade (pending user approval)
 
-- server: `body-parser` (high), `brace-expansion` (high), `follow-redirects` (high), `proxy-addr` (critical)
-- client: nothing (both issues need a Vite major bump)
+- server: `mongoose` 7.8.17 → 9.13.6 (critical `mongoose` + critical `mongodb`)
+- server: `nodemon` 2.0.22 → 3.1.14 (devDependency; high `nodemon`, `semver`, `simple-update-notifier`)
+- client: `vite` 5.4.21 → 8.4.5 (critical `vite` + moderate `esbuild`)
 
-### Requires a major upgrade (needs approval in Stage 3)
-
-- server: `mongoose` 7.x → ≥ 9.11.5 (critical; also pulls `mongodb` ≥ 7.8.0 to fix its critical)
-- server: `nodemon` 2.x → 3.x (devDependency; high via `nodemon`/`semver`/`simple-update-notifier`)
-- client: `vite` 5.x → 8.x (critical `vite` + moderate `esbuild`)
+Remaining after `npm audit fix`: **server** 2 critical, 3 high (5 total);
+**client** 1 critical, 1 moderate (2 total). The CI `audit` job stays red
+until the major upgrades above are approved and applied.
 
 ## Known bugs (characterization tests)
 
