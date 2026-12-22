@@ -1,588 +1,1297 @@
-# Safar MVP UI redesign
+# Safar design: weather-aware trip planner
 
-Status: proposal for approval. No client code has been changed yet.
+Status: revised proposal for approval. No application code has been changed.
+Source: the attached proposal, expanded with the eight requested revisions.
+Git order: merge `fix/gemini` into `feat/ui-redesign`, commit the earlier
+UI-only `DESIGN.md` so it stays in history, then commit this revision. The
+merge and the baseline commit are already done locally; only this revision's
+commit remains.
 
-Scope: `client/` only, plus the Safar logo assets and the README sections that
-describe the UI. Server, API contracts, SIH and Jain logos, `LICENSE` and the
-connection sentence are untouched.
+## 0. Starting state and delivery order
 
-## 1. Goals
+Verified branch state before this revision:
 
-1. Make the day-by-day itinerary the centre of the page, not a card grid below
-   a form.
-2. Feel calm and professional: one accent, neutral surfaces, 1px borders, no
-   gradients, no shadows, no emoji.
-3. Keep every claim honest. The UI shows only data the API actually returns.
-4. Meet WCAG 2.2 AA at 1440px and 390px, with full keyboard access.
+- `safar-mvp-audit` is on `feat/ui-redesign` at `1c236b1` ("Save earlier UI
+  redesign proposal as baseline"). `fix/gemini` (`b980143`) is already merged
+  into it; `origin/main` is still `75a8d9a`. No remote push.
+- The existing client is a single-page React + Vite demo (form, card grid,
+  budget bar, local experiences, load by ID). It has no accounts, saved-trip
+  list, map, weather, editing, sharing or export.
+- The server has `/api/itinerary` (generate, save, get) and
+  `/api/local-experiences`. It has no session auth, ownership checks, trips,
+  weather, replan, photo attribution or share tokens.
+- Current tests use a temporary MongoDB. CI uses a Mongo 7 service container.
+  Neither path touches a real database.
 
-Non-goals: new product features, new endpoints, maps, accounts, weather,
-bookings, editing, export. See section 11 for the ideas that were dropped
-because the backend cannot support them.
+Delivery gate: build only the vertical slice first, show screenshots, and stop
+for approval before any other screen is built. See section 16.
 
-## 2. Principles and UX laws
+## 1. Brief
 
-| Principle | How it shows up |
-| --- | --- |
-| Calm by default | One accent (deep teal) used only for the primary action, focus, and active state. Everything else is neutral. |
-| Timeline first | The itinerary occupies the widest column and the visual top of the results area. The form is a compact rail. |
-| Plain text | Short sentences, sentence case, no exclamation marks, no marketing adjectives. |
-| Honest states | Loading, empty, error and success are explicit. The UI never claims AI output when the API may have returned the deterministic fallback. |
+- Who it is for: a traveller planning a multi-day trip on a phone, and a
+  hackathon judge or recruiter who opens the product for two minutes.
+- One job per screen: landing earns one trip-planning action; planner collects
+  one decision at a time; itinerary shows the day and what the weather changes;
+  My Trips finds or starts a trip; every other screen supports that one job.
+- Mood in three words: calm, editorial, weather-ready.
+- Chosen direction: nature-led travel journal. Mint paper, deep forest ink,
+  one green for action, one amber for the single thing that needs attention.
+  Large credited destination photography, an open route line and dense but
+  quiet trip information. Not a dashboard.
+- The one memorable thing: the route line is the product's visual voice. It
+  draws through the landing story, becomes the trip's day spine and map
+  polyline, and carries the loading state before any day exists.
 
-UX laws used, with the concrete decision each one drives:
+## 2. Goals, flow and non-negotiables
 
-- **Hick's law.** Five inputs and five interest checkboxes, no more. Interests
-  stay a fixed five-item set that mirrors the client constant.
-- **Miller's law.** Inputs are grouped into "Trip brief" (destination, days,
-  people, budget) and "Interests", so the form reads as two chunks.
-- **Jakob's law.** Standard labelled inputs, a native number input, a native
-  checkbox group, and one primary button. No custom widgets for basic input.
-- **Fitts's law.** Primary and secondary buttons are 44px high. Icon buttons are
-  44x44px. Inline links have a 24x24px minimum target.
-- **Law of proximity.** Budget summary sits directly above the timeline it
-  describes. Load-a-trip and local experiences are separate panels in the rail.
-- **Von Restorff.** Exactly one filled button per view (Generate). Save, load and
-  search are outlined.
-- **Peak-end rule.** The save result ends with the itinerary ID in a success
-  notice plus a copy action, because the ID is the only way back to the trip.
-- **Doherty threshold.** Every submit flips the button label and shows a status
-  line within one frame; no spinner-only feedback.
-- **Tesler's law.** Validation limits (1 to 30 days, 1 to 50 people, budget
-  >= 0, 100-character destination, 10 interests) are enforced in the inputs so
-  the user does not have to learn them from a 400 response.
-- **Aesthetic-usability effect.** Consistent spacing, one type family, one
-  accent, and quiet borders do the visual work instead of decoration.
+The differentiator is replanning when the weather changes. Within two minutes
+a judge can plan a trip, open it, see a weather disruption, compare old and new
+plans with reasons, and accept or reject the change.
 
-## 3. Colour tokens
+Core flow:
 
-Two themes, both defined as CSS custom properties on `:root` and
-`[data-theme="dark"]`. Light is the default. The theme follows
-`prefers-color-scheme` until the user picks one with the header toggle, which is
-stored in `localStorage` under `safar-theme`.
+1. Landing -> planner -> account creation or sign in when saving.
+2. Planner -> generating state -> itinerary with route line, timeline and map.
+3. Itinerary -> weather banner -> compare replan -> accept or keep current plan.
+4. Itinerary -> edit, inspect a place, check budget, share, export.
+5. My Trips -> search, open, duplicate, delete, share.
 
-### 3.1 Light
+Non-negotiables:
 
-| Token | Value | Use |
-| --- | --- | --- |
-| `--bg` | `#F6F7F5` | Page background |
-| `--surface` | `#FFFFFF` | Panels, inputs, timeline rows |
-| `--surface-muted` | `#EFF2EF` | Day header bands, skeleton blocks |
-| `--text` | `#18211E` | Body and headings |
-| `--text-muted` | `#59645F` | Hints, secondary labels, addresses |
-| `--border` | `#D5DBD6` | 1px dividers and panel borders |
-| `--border-strong` | `#6F7B75` | Input borders on hover, timeline spine |
-| `--accent` | `#0F6E63` | Primary button, links, active day marker |
-| `--accent-hover` | `#0B5A51` | Primary button hover |
-| `--accent-soft` | `#E3F1EE` | Selected interest chip, active nav tint |
-| `--on-accent` | `#FFFFFF` | Text on accent fills |
-| `--focus` | `#0F6E63` | Focus ring |
-| `--success` / `--success-soft` | `#17643F` / `#E8F4ED` | Saved notice |
-| `--warning` / `--warning-soft` | `#7A4E00` / `#FBF1DA` | Rate limit, cache notes |
-| `--danger` / `--danger-soft` | `#A1261E` / `#FBEAE8` | Validation and request errors |
+- Never invent prices, ratings, photos, locations, weather, ratings or results.
+- Costs generated by AI are labelled "Estimate". Deterministic fallback trips
+  carry a persistent "Sample plan" label everywhere they appear, including
+  shared views and exports.
+- A forecast is either real Open-Meteo data with a fetch time or clearly
+  labelled "Demo forecast". There is no third, ambiguous case.
+- No decorative gradients, no drop shadows, no emoji, no em dash, no Inter, no
+  Lucide. A flat photographic scrim for legibility is not decoration.
+- Preserve `LICENSE`, `docs/logos/sih.png`, `docs/logos/jain.png`, the README
+  sentence "Built by a team from Jain University for Smart India Hackathon
+  2026.", and the logo notice.
+- Do not read `.env`. No push, merge into main, `gh` or visibility change.
+  Ask before paid services. Tests use throwaway databases and fake accounts.
+- Keep every interaction usable without a mouse and at 200% zoom.
 
-### 3.2 Dark
+## 3. Identity and visual system
 
-| Token | Value | Use |
-| --- | --- | --- |
-| `--bg` | `#0D1412` | Page background |
-| `--surface` | `#121B18` | Panels, inputs, timeline rows |
-| `--surface-muted` | `#16211D` | Day header bands, skeleton blocks |
-| `--text` | `#EDF3F0` | Body and headings |
-| `--text-muted` | `#A7B5AE` | Hints, secondary labels, addresses |
-| `--border` | `#2A3933` | 1px dividers and panel borders |
-| `--border-strong` | `#74857D` | Input borders on hover, timeline spine |
-| `--accent` | `#0F6E63` | Primary button fill |
-| `--accent-hover` | `#138577` | Primary button hover |
-| `--accent-ink` | `#6FD3C1` | Accent-coloured text and icons on dark |
-| `--accent-soft` | `#123B35` | Selected interest chip |
-| `--on-accent` | `#FFFFFF` | Text on accent fills |
-| `--focus` | `#6FD3C1` | Focus ring |
-| `--success` / `--success-soft` | `#86D6A8` / `#163025` | Saved notice |
-| `--warning` / `--warning-soft` | `#F2C66D` / `#33270F` | Rate limit, cache notes |
-| `--danger` / `--danger-soft` | `#FFB4AB` / `#3A1D1A` | Validation and request errors |
+### 3.1 Colour tokens
 
-Rule: on dark surfaces, teal text uses `--accent-ink`, never `--accent`, because
-`#0F6E63` on `#0D1412` is only 3.05:1.
+Defined once on `:root` and `[data-theme="dark"]`. Light follows
+`prefers-color-scheme` until the user chooses the header toggle; the choice is
+stored under `safar-theme`. No one-off hex values after this section.
 
-### 3.3 Measured contrast (WCAG 2.x formula)
-
-| Pair | Ratio | AA text | AA large / UI |
+| Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| Light text on bg | 15.33:1 | Pass | Pass |
-| Light text on surface | 16.47:1 | Pass | Pass |
-| Light muted on bg | 5.73:1 | Pass | Pass |
-| Light muted on surface | 6.15:1 | Pass | Pass |
-| Light accent on bg | 5.70:1 | Pass | Pass |
-| Light accent on surface | 6.12:1 | Pass | Pass |
-| White on light accent | 6.12:1 | Pass | Pass |
-| Light accent on accent-soft | 5.27:1 | Pass | Pass |
-| Light border-strong on surface | 4.41:1 | n/a | Pass (input boundary) |
-| Light danger on surface | 7.47:1 | Pass | Pass |
-| Light danger on danger-soft | 6.42:1 | Pass | Pass |
-| Light success on surface | 7.16:1 | Pass | Pass |
-| Light success on success-soft | 6.34:1 | Pass | Pass |
-| Light warning on surface | 7.20:1 | Pass | Pass |
-| Light warning on warning-soft | 6.41:1 | Pass | Pass |
-| Dark text on bg | 16.59:1 | Pass | Pass |
-| Dark text on surface | 15.62:1 | Pass | Pass |
-| Dark muted on bg | 8.76:1 | Pass | Pass |
-| Dark muted on surface | 8.25:1 | Pass | Pass |
-| Dark accent-ink on surface | 9.84:1 | Pass | Pass |
-| Dark accent-ink on accent-soft | 6.91:1 | Pass | Pass |
-| White on dark accent fill | 6.12:1 | Pass | Pass |
-| Dark border-strong on surface | 4.51:1 | n/a | Pass (input boundary) |
-| Dark danger on surface | 10.34:1 | Pass | Pass |
-| Dark success on surface | 10.20:1 | Pass | Pass |
-| Dark warning on surface | 10.93:1 | Pass | Pass |
+| `--bg` | `#F1FAF3` | `#0C1A12` | Page background |
+| `--surface` | `#FFFFFF` | `#12261B` | Cards, sheets, inputs |
+| `--surface-muted` | `#E6F2EA` | `#183225` | Day bands, skeletons, rail |
+| `--ink` | `#12261B` | `#ECF6EE` | Body and headings |
+| `--ink-muted` | `#4A5F52` | `#A7BFB0` | Hints, meta, addresses |
+| `--primary` | `#1F7A4D` | `#1F7A4D` | Button fill, active marker, progress line |
+| `--primary-hover` | `#17603C` | `#17603C` | Button hover |
+| `--primary-ink` | `#1F7A4D` | `#7FD6A4` | Primary-coloured text and icons |
+| `--primary-soft` | `#CDEFD8` | `#1E4430` | Selected chip, active nav, success band |
+| `--on-primary` | `#FFFFFF` | `#FFFFFF` | Text on primary fill |
+| `--highlight` | `#E8A317` | `#F0B84A` | Highlight fill, weather icon, change marks |
+| `--on-highlight` | `#12261B` | `#12261B` | Text and icons on a `--highlight` fill; never use `--ink` there |
+| `--highlight-soft` | `#FBF0D6` | `#3A2E12` | Weather warning band |
+| `--border` | `#C9DED0` | `#244434` | Decorative 1px dividers only |
+| `--border-strong` | `#5E7567` | `#7E9A8B` | Input edges and meaningful boundaries |
+| `--focus` | `#1F7A4D` | `#7FD6A4` | 2px focus ring, 2px offset |
+| `--danger` / `--danger-soft` | `#A1281E` / `#FBE9E7` | `#FFB4AB` / `#3A1D1A` | Errors |
+| `--warning` / `--warning-soft` | `#7A4E00` / `#FBF0D6` | `#F0B84A` / `#3A2E12` | Caution and sample-data notice |
+| `--photo-scrim` | `rgba(12, 26, 18, 0.68)` | same | Flat overlay behind text on photos |
+| `--map-scrim` | `rgba(12, 26, 18, 0.68)` | same | Flat map chrome only where needed |
+| `--glass-fill` | `rgba(18, 38, 27, 0.78)` | same | Glass button fill over maps and photos only |
+| `--glass-border` | `rgba(255, 255, 255, 0.28)` | same | 1px glass button border |
+| `--glass-ink` | `#FFFFFF` | `#FFFFFF` | Glass button label and icon |
+| `--glass-fallback` | `#12261B` | `#12261B` | Opaque fallback when blur is unavailable |
+| `--glass-ring-inner` / `--glass-ring-outer` | `#FFFFFF` / `#12261B` | same | Double focus ring on glass controls |
 
-`--border` (`#D5DBD6`, 1.41:1; `#2A3933`, 1.45:1) is a decorative divider only.
-Any boundary that carries meaning (input edge, focus, selected chip) uses
-`--border-strong`, `--accent` or `--focus`, all above 3:1.
+Measured with the WCAG relative-luminance formula:
 
-### 3.4 Budget category tints
-
-Category identity is carried by the legend text (name, amount, percent), not by
-colour. The bar uses four teal tints plus a neutral fallback for unknown keys:
-
-| Key | Light | Dark |
+| Pair | Light | Dark |
 | --- | --- | --- |
-| `food` | `#0F6E63` | `#6FD3C1` |
-| `activities` | `#3E8C82` | `#4FA99A` |
-| `transport` | `#7DB0A7` | `#357F75` |
-| `misc` | `#B9D2CD` | `#245A53` |
-| any other key | `#8A948F` | `#5A6660` |
+| Ink on bg / surface / muted | 14.94 / 15.92 / 13.84 | 16.20 / 14.39 / 12.47 |
+| Muted on bg / surface | 6.46 / 6.89 | 9.15 / 8.13 |
+| Primary ink on bg / surface | 4.99 / 5.32 | 10.29 / 9.14 |
+| White on primary fill | 5.32 | 5.32 |
+| Text on highlight fill (`--on-highlight`) | 7.34 | 8.84 |
+| Highlight on light bg / surface | 2.04 / 2.17; fill and 3:1 icon only | 8.84 |
+| Border-strong on surface | 4.98 | 5.22 |
+| Danger on surface / danger-soft | 7.40 / 6.31 | 9.38 / 9.02 |
+| Warning on surface / warning-soft | 7.20 / 6.35 | 7.38 |
+| Glass label over white (worst case) / solid fallback | 7.78 / 15.92 | 7.78 / 15.92 |
+| White on flat photo scrim over white (worst case) | 6.21 | 6.21 |
 
-Segments are separated by a 1px gap in `--surface` so adjacent tints stay
-distinguishable without relying on hue. Unknown keys are shown as-is in the
-legend (the API is the source of truth for category names).
+Rules: amber never carries body text in either theme. Text or icons on a
+`--highlight` fill always use `--on-highlight` (`#12261B`); using `--ink`
+there would be 1.63:1 in dark mode. Never place white text
+directly on a photo. Photo text sits on `--photo-scrim` or on an opaque band.
 
-## 4. Typography
+### 3.2 Type, spacing and shape
 
-Families, self-hosted through npm packages that ship woff2 files, bundled by Vite
-with no runtime CDN. Package names and versions were checked against the
-registry: `@fontsource-variable/ibm-plex-sans` 5.3.1 (variable) and
-`@fontsource/ibm-plex-mono` 5.3.2 (static 400/500/600, because Fontsource has no
-variable Plex Mono package).
+- Display and text: IBM Plex Sans Variable. Numbers, costs, dates, times and
+  coordinates: IBM Plex Mono with `font-variant-numeric: tabular-nums`.
+- Scale: 12, 14, 16, 20, 28, 40, 56px, with `clamp()` only for the landing
+  display and trip title. Body line height 1.5; headings 1.15 with -0.02em
+  tracking. Body measure 60 to 75 characters.
+- Spacing: 4, 8, 12, 16, 24, 32, 48, 64px. Page gutter 16px mobile, 24px
+  tablet, 40px desktop. Grid: 4 columns mobile, 8 tablet, 12 desktop with a
+  max width of 1280px.
+- Radii: 8px controls and day bands; 16px sheets, cards and photo frames.
+  Two devices only.
+- No box shadows. Depth comes from a 1px border, spacing and surface tone.
+- Icons: Phosphor regular, 18px inline and 20px in controls. Every icon button
+  has an accessible name and a 44px hit area.
+- One focal point per screen: landing headline and route visual; planner
+  question; itinerary header photo and day spine; My Trips photo grid; budget
+  total; shared trip header.
 
-- `--font-sans: "IBM Plex Sans Variable", "IBM Plex Sans", system-ui, sans-serif`
-- `--font-mono: "IBM Plex Mono", ui-monospace, monospace`
+### 3.3 Photography and attribution
 
-Plex Mono is used only for times (`09:00`), money, percentages, day numbers and
-itinerary IDs, with `font-variant-numeric: tabular-nums`. Everything else is
-Plex Sans.
+Real travel photography is part of the product, not decoration. It appears on
+My Trips cards and the trip header (owner and shared view), with place details
+as a smaller secondary image.
 
-Scale (rem, 16px root, line heights tuned per role):
+- Source: Wikimedia Commons only, fetched server-side through
+  `/api/places/photo`. Choose a real image for the destination when one exists.
+- A photo is shown only when the response contains an image URL, author,
+  licence and source page. Missing author or licence means no photo: use the
+  designed fallback. Never show "Unknown" and never use an uncredited image.
+- Attribution is always visible, never hover-only: "Photo: Author / CC BY-SA
+  4.0 / Wikimedia Commons", with the author and source as links. On My Trips
+  it sits below the image in 12px muted text. On the trip header it sits in
+  the bottom-right caption plate on `--photo-scrim`.
+- Resize through Commons thumbnail URLs to the rendered width (480, 800,
+  1280px), request WebP where available, set explicit width and height to
+  prevent layout shift, lazy-load below the fold, and set `alt` to a short
+  destination description from the Commons title. Credit text is separate.
+- Store attribution metadata in the trip cache. Do not hotlink arbitrary
+  image hosts. Do not put image URLs into AI prompts.
+- Designed fallback: a flat `--primary-soft` panel with a 2px route line and
+  three stop dots, the destination name in display type, and the caption
+  "No credited photo available". No grey box, no fake landmark drawing.
+  The same fallback is used on My Trips and the trip header at the same ratio.
 
-| Token | Size / line height | Weight | Use |
-| --- | --- | --- | --- |
-| `--text-xs` | 0.75rem / 1.4 (12/17) | 500 | Meta labels, badges, table headers |
-| `--text-sm` | 0.8125rem / 1.5 (13/19.5) | 400 | Hints, addresses, footnotes |
-| `--text-base` | 0.875rem / 1.6 (14/22.4) | 400 | Inputs, buttons, body in panels |
-| `--text-md` | 1rem / 1.6 (16/25.6) | 400 | Activity descriptions, default body |
-| `--text-lg` | 1.125rem / 1.4 (18/25.2) | 600 | Panel titles, day headings |
-| `--text-xl` | 1.375rem / 1.3 (22/28.6) | 600 | Itinerary destination heading |
-| `--text-2xl` | 1.75rem / 1.2 (28/33.6) | 600 | Page title, desktop |
-| `--text-3xl` | 2.25rem / 1.15 (36/41.4) | 600 | Page title, wide desktop only |
+### 3.4 Route line: the identity
 
-Rules: max 72 characters per line for prose (`max-width: 65ch`), headings
-`text-wrap: balance`, no text below 12px, no all-caps except 12px meta labels
-with `letter-spacing: 0.04em`, `font-weight` never below 400.
+A `RouteLine` SVG is the recurring mark. It connects real stops; it is not a
+decorative squiggle and it never implies road geometry.
 
-## 5. Space, shape, borders, icons
+- Geometry: one gentle curved path through 3 to 6 numbered stops. Solid
+  `--primary` progress segment, 2px `--border-strong` base segment, 8px day
+  dots and 24px numbered pins. A weather disruption uses the amber pin with an
+  icon and text label, not colour alone.
+- Landing: a sticky route rail on desktop; it draws as the reader moves through
+  three story stops: Plan, Read the forecast, Accept a replan. The same line
+  is reused as the hero visual and sits beside the one primary "Plan a trip"
+  action. No generic fade-up reveals anywhere on landing. On mobile the rail
+  is a vertical line in normal document flow; no scroll hijacking.
+- Trip: the same line runs under the header photo and above the day blocks,
+  one stop per day. Selecting a day highlights its stop and its map pins.
+  More than six days scrolls horizontally inside the route rail with a count
+  ("24 days") rather than shrinking stops below 44px.
+- Loading: the planner's selected day count becomes the stop count. The line
+  connects labelled skeleton stops ("Day 1" to "Day 5") while the server
+  works. This is a structure placeholder, not a progress percentage. When the
+  response arrives, the line is replaced by real days and the active path
+  draws once in day order.
+- Map: the same route ordering appears as straight-line Leaflet polylines,
+  labelled "Approx. route, not turn-by-turn". Day colours repeat the route
+  rail, and a dashed line joins the last stop of one day to the first of the
+  next.
+- Stops without coordinates stay in the day list but are omitted from the map
+  and marked "Location not set"; the route rail shows a hollow dot and an
+  accessible note instead of inventing a point.
 
-- Spacing scale (px): 4, 8, 12, 16, 20, 24, 32, 40, 48, 64. Only these values.
-- Radii: `--radius-sm: 4px` (badges), `--radius-md: 6px` (inputs, buttons),
-  `--radius-lg: 8px` (panels, notices), `--radius-pill: 999px` (chips).
-- Borders: `1px solid var(--border)` on every panel, input and divider. No
-  shadows anywhere, including focus (focus is an outline, not a shadow).
-- Icon size: 16px inline with 14px text, 20px in buttons, 24px in empty states.
-  Stroke style comes from Phosphor's default regular weight; no duotone, no fill
-  variants except the active theme icon.
-- Icons never carry meaning alone: each icon button has `aria-label`, each
-  status icon is paired with text.
+### 3.5 Glass controls: maps and photos only
 
-## 6. Layout
+Glass is allowed only where something is visibly blurred behind the control:
+map overlays and controls laid over a destination photo. On every other
+surface, including the landing hero outside the photo frame, use a solid
+button. There is no glass on login, planner, timeline cards, budget or forms.
 
-Grid: 12 columns, 24px gutter, content max width 1200px, page padding 40px at
->= 1280px, 24px at 768 to 1279px, 16px below 768px.
+- Glass fill: `--glass-fill`; border `1px solid var(--glass-border)`; label
+  and icon `--glass-ink`; `backdrop-filter: blur(12px) saturate(1.1)`.
+- Fallback: `@supports not ((backdrop-filter: blur(1px)) or
+  (-webkit-backdrop-filter: blur(1px)))` sets the fill to
+  `--glass-fallback` and removes transparency. A forced
+  `prefers-reduced-transparency: reduce` does the same. No loss of function or
+  contrast.
+- Contrast check, worst case (a pure white photo or tile behind the button):
+  `--glass-fill` over white composites to `#46564D`, giving `--glass-ink`
+  7.78:1. `--glass-fallback` gives 15.92:1. On a photo, white body text uses
+  `--photo-scrim`, which composites to `#5A635E` over white and gives 6.21:1.
+  These pass 4.5:1 with margin; the real UI is re-measured in browser checks.
+- Glass controls never contain body paragraphs. They are 44px tall icon or
+  short-label actions such as "Fit route", "Expand map", "Show day 2",
+  "Photo info" and "Back to trip".
+- Focus on glass: 2px `--glass-ring-inner` plus 2px `--glass-ring-outer` so
+  the indicator stays visible over both a bright photo and a dark map tile.
+- On maps, attribution stays in a solid, non-glass strip at the bottom edge.
+  On photo headers, the credit caption sits in a solid `--photo-scrim` plate,
+  not inside a glass button.
 
-Breakpoints: 390 (mobile reference), 768 (tablet), 1200 (desktop reference),
-1440 (wide reference). Layout is fluid between them, no fixed pixel widths for
-text blocks.
+## 4. Screen principles and UX laws
 
-### 6.1 Desktop, 1440 x 900
+| Screen | References (principles only) | Laws and concrete decisions |
+| --- | --- | --- |
+| Landing | Apple scroll-led story, Pentagram editorial type, Stripe real product | Peak-end: a three-stop route story ends on "Plan a trip". Aesthetic-usability: one headline, one photo-free route visual, one primary action. |
+| Login and sign up | Calm editorial split panel, Jakob | Hick's law: two fields to sign in. Error recovery: preserve email, clear password, announce one specific error. |
+| Planner | Duolingo one question per screen, Airbnb chips | Hick's law: one decision per step. Goal-gradient: visible "Step 2 of 6". Zeigarnik: review step summarises. Tesler: limits set in inputs. |
+| Itinerary | Notion day blocks, Aesop photo pacing, Linear keyboard speed | Law of proximity: day, weather and place are one block. Peak-end: header photo and trip title anchor arrival. Feedback: route rail, list and map share selection. |
+| Place details | Airbnb calm facts, Aesop photo handling | Jakob: Back returns to the exact day and scroll. Common region: photo, credit, facts and directions in one sheet. |
+| Map | Apple Maps restraint, Leaflet + OSM | Recognition over recall: numbered pins match day blocks. Proximity: day rail stays beside map on desktop. Feedback: hover and selection link both ways. |
+| Budget | Stripe totals, Muji information density | Von Restorff: planned versus actual differs by pattern and label, not only colour. Proximity: every total sits beside its bar. |
+| My Trips | Airbnb photo cards, Notion calm controls | Recognition over recall: large photo, destination, dates, days. Fitts: one primary "New trip", 44px row actions. |
+| Shared trip | Editorial reading view | Jakob: same trip layout with edit controls absent. Trust: persistent "Shared read-only trip" band and honest sample/demo labels. |
 
-```
-+----------------------------------------------------------------------------+
-| [S] Safar            No login required                    [Sun/Moon]        |  header 64
-+----------------------------------------------------------------------------+
-|                                                                            |
-|  Plan a trip, day by day.                                    72ch max      |  page title
-|  Enter a destination, days, people and a budget.                             |
-|  Saved trips are readable by anyone with the ID.                            |
-|                                                                            |
-|  +---------------------------+  +---------------------------------------+  |
-|  | TRIP BRIEF                |  | ITINERARY                             |  |
-|  |                           |  |                                       |  |
-|  | Destination               |  | Lisbon                2 days, 2 people |  |
-|  | [ Lisbon              ]   |  | $200 total  $100 per day              |  |
-|  |                           |  |                                       |  |
-|  | Days        People        |  | [====food====][==activities==][=t..=] |  |
-|  | [ 3 ]       [ 1 ]         |  | food $50 25%  activities $70 35% ...  |  |
-|  |                           |  |---------------------------------------|  |
-|  | Budget per person         |  | Day 1                                 |  |
-|  | [ 100                 ]   |  | 09:00  City tour              $22     |  |
-|  |                           |  |        description text               |  |
-|  | Interests                 |  | 14:00  Local food experience  $32     |  |
-|  | [x] food [ ] culture ...  |  |        description text               |  |
-|  |                           |  | Day 2                                 |  |
-|  | [ Generate ] [ Save ]     |  | 09:00  ...                            |  |
-|  |                           |  |                                       |  |
-|  | +-----------------------+ |  |                                       |  |
-|  | | LOCAL EXPERIENCES     | |  |                                       |  |
-|  | | [ Lisbon          ][Q]| |  |                                       |  |
-|  | | Sample Cafe Alpha     | |  |                                       |  |
-|  | | catering.restaurant   | |  |                                       |  |
-|  | | 1 Avenida Demo        | |  |                                       |  |
-|  | +-----------------------+ |  |                                       |  |
-|  |                           |  |                                       |  |
-|  | +-----------------------+ |  |                                       |  |
-|  | | LOAD SAVED TRIP       | |  |                                       |  |
-|  | | [ itinerary id    ]   | |  |                                       |  |
-|  | | [ Load itinerary ]    | |  |                                       |  |
-|  | +-----------------------+ |  |                                       |  |
-|  +---------------------------+  +---------------------------------------+  |
-|                           rail 360                     main, minmax(0,1fr) |
-+----------------------------------------------------------------------------+
-| Built by a team from Jain University for Smart India Hackathon 2026.       |
-+----------------------------------------------------------------------------+
-```
+## 5. Wireframes
 
-- Shell: `grid-template-columns: 360px minmax(0, 1fr)`, 32px gap, rail first.
-- The rail is `position: sticky; top: 88px; align-self: start` so the form stays
-  reachable while the timeline scrolls. It stops being sticky below 1200px.
-- The page title block sits above the grid, full width.
-- Budget summary is the first block of the itinerary column, directly under the
-  destination heading. It is not in the rail, because it describes the timeline.
-- The rail panels stack in this order: Trip brief, Local experiences, Load saved
-  trip. The order matches the likely task sequence and keeps "Save" next to
-  "Generate".
-- Empty state (no itinerary yet) fills the itinerary column with a short
-  three-line explanation and no fake data.
+These are layout wireframes, not final copy. Every screen includes loading,
+empty and error variants from section 7. `[...]` marks a button or link;
+`(photo)` is a real credited Wikimedia image or the designed fallback.
 
-### 6.2 Mobile, 390 x 844
+### 5.1 Landing
 
-```
-+----------------------------------+
-| [S] Safar              [Sun]     |  header 56
-+----------------------------------+
-| Plan a trip, day by day.         |
-| Enter a destination, days,       |
-| people and a budget.             |
-| Saved trips are readable by      |
-| anyone with the ID.              |
-|                                  |
-| +------------------------------+ |
-| | TRIP BRIEF          [Collapse]| |
-| | Destination                  | |
-| | [ Lisbon                   ] | |
-| | Days         People          | |
-| | [ 3 ]        [ 1 ]           | |
-| | Budget per person            | |
-| | [ 100                      ] | |
-| | Interests                    | |
-| | [x] food  [ ] culture        | |
-| | [ ] adventure [ ] relax      | |
-| | [ ] nature                   | |
-| | [ Generate ]  [ Save ]       | |
-| +------------------------------+ |
-|                                  |
-| +------------------------------+ |
-| | ITINERARY                    | |
-| | Lisbon                       | |
-| | 2 days, 2 people             | |
-| | $200 total  $100 per day     | |
-| | [===bar segments===]         | |
-| | food $50 25%                 | |
-| | activities $70 35%           | |
-| | transport $40 20%            | |
-| | misc $40 20%                 | |
-| |------------------------------| |
-| | Day 1                        | |
-| | | 09:00  City tour     $22   | |
-| | |        description         | |
-| | | 14:00  Local food    $32   | |
-| |------------------------------| |
-| | Day 2                        | |
-| | | ...                        | |
-| +------------------------------+ |
-|                                  |
-| +------------------------------+ |
-| | LOCAL EXPERIENCES            | |
-| | [ Lisbon            ] [Find] | |
-| | ...                          | |
-| +------------------------------+ |
-|                                  |
-| +------------------------------+ |
-| | LOAD SAVED TRIP              | |
-| | [ itinerary id             ] | |
-| | [ Load itinerary ]           | |
-| +------------------------------+ |
-| Built by a team from Jain ...    |
-+----------------------------------+
+Desktop, 1280px:
+
+```text
++--------------------------------------------------------------------------+
+| Safar   How it works   Sample plan          [Theme] [Sign in] [Plan trip]|
++--------------------------------------------------------------------------+
+| WEATHER-AWARE TRIP PLANNER             |   (01)---------(02)---!---(03) |
+| Weather changes.                       |   Plan        Forecast   Replan |
+| Your trip should not fall apart.       |   Lisbon      Rain day 2  Day 3 |
+| [Plan a trip]  [See a replan]          |   route line draws through the  |
+| No account needed to try the planner.  |   hero as a product idea,        |
+|                                        |   not a stock photo wall         |
++--------------------------------------------------------------------------+
+| ROUTE STORY: sticky rail left, one stop at a time right                  |
+|  (01) Plan             02 Read the forecast      03 Accept a replan       |
+|   |                    |                         |                       |
+|   |  Destination,      |  Open-Meteo says rain   |  Old and new shown    |
+|   |  dates, budget     |  on day 2. The hike     |  side by side. You    |
+|   |  and interests     |  is moved to day 3.     |  decide.              |
+|   +-------(02)---------+---------(03)-------------+                       |
++--------------------------------------------------------------------------+
+| REAL PRODUCT: labelled sample trip with map, timeline and budget         |
++--------------------------------------------------------------------------+
+| Footer: OSM and Wikimedia credits | Privacy | Jain University / SIH marks |
++--------------------------------------------------------------------------+
 ```
 
-- Single column, 16px page padding, panels full width, 8px panel radius.
-- Days and People share a two-column row at 390px; below 360px they stack.
-- Buttons go full width in the form, primary first, with 8px gap.
-- Timeline spine moves from a 56px time column to a 48px time column; time stays
-  in Plex Mono so rows align.
-- After a successful generate on mobile, the "Trip brief" panel collapses to a
-  one-line summary (`Lisbon, 2 days, 2 people, $100 per person` plus an "Edit"
-  button) and focus moves to the itinerary heading. This is client state only.
-- No fixed or sticky bottom bar, so the mobile browser chrome never covers
-  content. The theme toggle stays in the header.
+Mobile, 360px:
 
-## 7. Components
+```text
++----------------------------+
+| Safar              [Menu]  |
++----------------------------+
+| WEATHER-AWARE TRIP PLANNER |
+| Weather changes.           |
+| Your trip should not       |
+| fall apart.                |
+| [Plan a trip]              |
+| [See a replan]             |
+|  (01)-----(02)---!---(03)  |
+|  Plan    Forecast   Replan |
++----------------------------+
+| (01) Plan                  |
+|  |  Destination, dates,    |
+|  |  budget, interests.     |
+|  |                         |
+| (02) Read the forecast     |
+|  |  Rain on day 2 moves    |
+|  |  the hike to day 3.     |
+|  |                         |
+| (03) Accept a replan       |
+|     Compare, decide, undo. |
++----------------------------+
+| SAMPLE PRODUCT CARD        |
+| [Open sample itinerary]    |
++----------------------------+
+| Footer credits             |
++----------------------------+
+```
 
-| Component | Variants and states |
-| --- | --- |
-| `SiteHeader` | Logo, optional "No login required" text, theme toggle. Static, 1px bottom border. |
-| `Logo` | Flat mark plus wordmark. 28px mark in header, 40px in the page title on mobile. |
-| `ThemeToggle` | Icon button, `aria-label` "Switch to dark theme" / "Switch to light theme", `aria-pressed`, 44x44px. |
-| `PageIntro` | Title, one-line description, saved-trip privacy note. |
-| `TripBriefForm` | default, focused, invalid (per field), submitting (generate), saving, collapsed (mobile only). |
-| `Field` | Label, optional hint, input, inline error with `aria-describedby`, `aria-invalid`. |
-| `NumberField` | Native `type="number"` with min/max/step 1, unit suffix text ("days", "people", "$"). |
-| `InterestChip` | Unchecked, checked, focus. Native checkbox visually restyled, label text always visible. |
-| `Button` | primary, secondary, ghost, icon. States: default, hover, active, focus-visible, disabled, busy (label changes, `aria-busy` on form). |
-| `Panel` | Title, optional description, body, 1px border, 8px radius. |
-| `Notice` | info, success, warning, error. Icon plus text. `role="status"` for info/success, `role="alert"` for error. |
-| `Timeline` | Ordered list of `DaySection`, 2px spine in `--border-strong`, 12px node per day. |
-| `DaySection` | Day number in Plex Mono, day total, activity list. Sticky subheader on desktop only. |
-| `ActivityRow` | Time, title, description, estimated cost, type icon. Optional local-pick chip is not used (section 11, gap 6). |
-| `BudgetSummary` | Total, per day, stacked bar, legend list. Empty state when total is 0. Warning text when activity costs and total disagree. |
-| `LocalExperiences` | idle, loading, success (1 to 15 items), empty, error, rate limited. |
-| `ExperienceItem` | Name, humanised category, address. No photo, rating or distance. |
-| `LoadTrip` | idle, loading, invalid id (client check), not found, error. |
-| `EmptyState` | Short heading, one sentence, optional primary action ("Generate a trip"). |
-| `TimelineSkeleton` | Three neutral blocks, `aria-hidden`, paired with a live status line. |
-| `CopyId` | Ghost icon button with "Copy ID" label, switches to "Copied" for 2 seconds. |
-| `SiteFooter` | Connection sentence exactly as provided, plus "MIT License" link. |
+Scroll behavior: the line segment from stop 01 to 02 and 02 to 03 draws with
+scroll progress; stop captions switch when their stop crosses the reading
+line. No fade-up, parallax or reveal-on-scroll. Reduced motion shows all three
+stops complete. Mobile has no sticky rail and no scroll lock.
 
-Content rules for every component:
+### 5.2 Login
 
-- Sentence case. No emoji, no em dashes, no exclamation marks.
-- Buttons are verbs: Generate, Save, Load itinerary, Find experiences, Copy ID.
-- Errors say what happened and what to do: "That ID is not valid. Check the 24
-  character ID and try again."
-- Empty states say what will appear: "Your day-by-day plan will appear here."
-- No invented counts, ratings, prices or distances.
+Desktop, 1280px:
 
-## 8. Interaction and states
+```text
++-------------------------------------------+-------------------------------+
+| Safar                                     | (photo)                       |
+|                                           | flat scrim                    |
+| Welcome back                              | "The itinerary stays calm     |
+| Sign in to open your saved trips.         |  when the weather does not."  |
+|                                           |                               |
+| Email                                     | Photo: Author / licence /     |
+| [ you@example.com                       ] | Wikimedia Commons             |
+|                                           |                               |
+| Password                                  |                               |
+| [ ......................        ] [Show] |                               |
+|                                           |                               |
+| [ Sign in ]                               |                               |
+| New here? [Create an account]             |                               |
++-------------------------------------------+-------------------------------+
+```
 
-### 8.1 Generate
+Mobile, 360px:
 
-1. Submit validates the form natively and focuses the first invalid field.
-2. Form gets `aria-busy="true"`, Generate becomes "Generating", a status line
-   reads "Generating your itinerary". The timeline column shows the skeleton.
-3. Success: skeleton is replaced by the timeline, the status line is removed,
-   and a success notice is not shown (the timeline itself is the confirmation).
-   On mobile the form collapses and focus moves to the itinerary heading.
-4. Error: skeleton is removed, the previous itinerary (if any) stays visible, and
-   an error notice appears above the form with the server message when present.
+```text
++----------------------------+
+| Safar                      |
++----------------------------+
+| (photo strip, 140px)       |
+| credit below photo         |
++----------------------------+
+| Welcome back               |
+| Email                      |
+| [                        ] |
+| Password                   |
+| [ ................  ] [Show]|
+| [ Sign in ]                |
+| New here? [Create account] |
++----------------------------+
+```
 
-### 8.2 Save
+`[Sign in]` is solid; no glass because it is not over the photo. Server errors
+appear above the form in `role="alert"`; email stays filled. Loading swaps the
+button label to "Signing in..." and disables it.
 
-Save is available only with a non-empty destination. On success, the notice
-reads "Saved. ID: <id>" with a copy button, and the timeline switches to the
-saved document. On error, the notice keeps the previous itinerary intact.
+### 5.3 Sign up
 
-### 8.3 Load
+Desktop, 1280px:
 
-Client checks the ID shape (24 hex characters) before calling the API and shows
-"That ID is not valid" without a request. Server 404 shows "No trip found for
-that ID". A successful load replaces the timeline and scrolls to its heading.
+```text
++-------------------------------------------+-------------------------------+
+| Safar                                     | (photo)                       |
+|                                           | flat scrim                    |
+| Start your first trip                     | "One place for the plan,      |
+| An account keeps trips private to you.    |  the forecast and the change."|
+|                                           |                               |
+| Email                                     | Photo: Author / licence /     |
+| [ you@example.com                       ] | Wikimedia Commons             |
+| Password (at least 10 characters)         |                               |
+| [ ......................        ] [Show] |                               |
+| strength and rule hint, not a score bar   |                               |
+| [ Create account ]                        |                               |
+| Already have an account? [Sign in]        |                               |
++-------------------------------------------+-------------------------------+
+```
 
-### 8.4 Local experiences
+Mobile, 360px:
 
-Submit searches. Results replace the previous list. Empty, 404 and 429 states
-are distinct: "No places found for that destination", "That destination could
-not be located", "Too many requests. Wait a minute and try again."
+```text
++----------------------------+
+| Safar                      |
+| (photo strip 120px)        |
+| credit                     |
++----------------------------+
+| Start your first trip      |
+| Email    [               ] |
+| Password [ ........ ][Show]|
+| At least 10 characters.    |
+| [ Create account ]         |
+| Already have one? [Sign in]|
++----------------------------+
+```
 
-### 8.5 State matrix
+Rules validate on blur and submit, never on every keystroke. Passwords are
+never prefilled. Success goes to the planner if it was the entry point, else
+My Trips.
 
-| Area | Empty | Loading | Success | Error |
+### 5.4 Planner
+
+Desktop, 1280px:
+
+```text
++--------------------------------------------------------------------------+
+| Safar   Plan your trip                       Step 2 of 6  [====------]   |
++----------------------+-----------------------------+---------------------+
+| STEPS                | 02  DATES                   | TRIP PREVIEW        |
+| 1 Destination  done  | When are you going?         | Lisbon, Portugal    |
+| 2 Dates        now   |                             | 5 days, 2 people    |
+| 3 People             | Start date                  | Budget Rs 80,000    |
+| 4 Budget             | [ 2027-03-12            ]   |                     |
+| 5 Interests          |                             | (01)-(02)-(03)      |
+| 6 Review             | Days         [ -  5  + ]    | route preview       |
+|                      |                             |                     |
+| [Save and exit]      | [ ] I am flexible on dates  |                     |
+|                      | Optional; undated trips work|                     |
+|                      |                             |                     |
+|                      | [Back]          [Continue]  |                     |
++----------------------+-----------------------------+---------------------+
+```
+
+Mobile, 360px:
+
+```text
++----------------------------+
+| Safar             [Save X] |
+| Step 2 of 6  [====------]  |
++----------------------------+
+| 02  DATES                  |
+| When are you going?        |
+| Start date                 |
+| [ 2027-03-12             ] |
+| Days        [ -   5   + ]  |
+| [ ] I am flexible on dates |
+| Optional; undated trips    |
+| still work.                |
+|                            |
+| (01)-----(02)-----(03)     |
+| preview of your route      |
++----------------------------+
+| [Back]          [Continue] |
++----------------------------+
+```
+
+Steps: Destination, Dates, People, Budget, Interests, Review. Destination is
+entered as free text and searched only on explicit submit; see section 6.1.
+Budget shows the trip currency code and symbol. The generating screen reuses
+the route preview with skeleton stops matching the chosen number of days.
+"Save and exit" stores a draft locally only after account creation exists;
+before approval of the full build it is not shown as saved.
+
+### 5.5 Itinerary
+
+Desktop, 1280px:
+
+```text
++--------------------------------------------------------------------------+
+| Safar   My Trips   /   Lisbon, 12-16 Mar        [Share] [Export] [Replan]|
++--------------------------------------------------------------------------+
+| (large credited photo, 280px, flat scrim)                                |
+| Lisbon, 5 days                               Photo: Author / licence /   |
+| 12-16 Mar 2027 | 2 people | Budget Rs 80,000  Wikimedia Commons          |
++--------------------------------------------------------------------------+
+| (01)--------(02)---!----(03)--------(04)--------(05)   route rail        |
+|  Day 1      Day 2       Day 3      Day 4       Day 5                     |
++----------------------+-----------------------------+---------------------+
+| WEATHER              | DAY 2  [12 Mar]             | [ MAP PREVIEW ]     |
+| [warning band]       | [glass: Fit route]          |  (01)---!---(03)    |
+| Rain, 24 mm on day 2 |                             |  OSM tiles          |
+| [Review replan]      | 09:00  Tile Museum          |  Approx. route      |
+|                      |        place chip  Est Rs 500|  OSM attribution    |
+| [Try a demo forecast]|        drag handle  [More]  |                     |
+| Label: not real      |                             | BUDGET              |
+|                      | 11:30  Lunch near Alfama   | Planned  Rs 62,000  |
+| TRIP NOTES           |        Est Rs 1,200         | Actual   Rs 14,500  |
+| Sample plan? label   |                             | [Open budget]       |
+| Demo replan? label   | [+ Add activity]            |                     |
+|                      | [Regenerate this day]       |                     |
++----------------------+-----------------------------+---------------------+
+```
+
+Mobile, 360px:
+
+```text
++----------------------------+
+| Safar      [Share] [Menu]  |
++----------------------------+
+| (photo 220px)              |
+| Lisbon, 5 days             |
+| 12-16 Mar | 2 people       |
+| Photo credit below photo   |
++----------------------------+
+| (01)----(02)---!----(03)   |
+|  Day 1  Day 2       Day 3  |
++----------------------------+
+| WEATHER  Rain, 24 mm day 2 |
+| [Review replan]            |
+| [See replanning with a     |
+|  demo forecast]            |
++----------------------------+
+| [Day 1] [Day 2] [Day 3] -> |
+| DAY 2                      |
+| 09:00 Tile Museum          |
+| Est Rs 500 | [More]        |
+| 11:30 Lunch near Alfama    |
+| Est Rs 1,200 | [More]      |
+| [+ Add activity]           |
+| [Regenerate this day]      |
++----------------------------+
+| [Timeline] [Map] [Budget]  |
++----------------------------+
+```
+
+The header photo, title, route rail and weather are one composition. On
+mobile, Map and Budget are full tabs; there is no tiny squeezed map preview.
+The weather banner is amber `--highlight-soft` with an icon and text. If real
+weather is calm, the banner says "Forecast looks calm" and offers the labelled
+demo entry; it never invents a warning.
+
+### 5.6 Place details
+
+Desktop, 1280px (slide-over over itinerary, 420px):
+
+```text
++--------------------------------------+-----------------------------------+
+| Itinerary stays visible behind       | [Back to day 2]                   |
+|                                      | (place photo, credited, 200px)    |
+|                                      | Photo credit + Commons link       |
+|                                      |                                   |
+|                                      | Tile Museum                       |
+|                                      | Museum | Day 2, 09:00             |
+|                                      | Rua da Madre de Deus, Lisbon      |
+|                                      | 38.7212, -9.1143                  |
+|                                      |                                   |
+|                                      | Estimated cost: Rs 500 (Estimate) |
+|                                      | [Open directions in OSM]          |
+|                                      | Straight-line distance: 2.4 km    |
+|                                      |                                   |
+|                                      | (small OSM map with marker)       |
+|                                      | OSM attribution                   |
+|                                      | [Close]                           |
++--------------------------------------+-----------------------------------+
+```
+
+Mobile, 360px:
+
+```text
++----------------------------+
+| [Back to day 2]            |
+| (photo 180px)              |
+| Photo credit + link        |
+| Tile Museum                |
+| Museum | Day 2, 09:00      |
+| Address lines              |
+| 38.7212, -9.1143           |
+| Estimated cost: Rs 500     |
+| (Estimate)                 |
+| [Open directions in OSM]   |
+| Straight-line: 2.4 km      |
+| (small map, attribution)   |
++----------------------------+
+```
+
+Directions link uses OpenStreetMap from/to coordinates when the previous stop
+exists. When no previous stop has coordinates, the link carries the place only
+and the distance line is omitted. No photo means the same route-line fallback
+as My Trips, never a blank rectangle.
+
+### 5.7 Map
+
+Desktop, 1280px:
+
+```text
++--------------------------------------------------------------------------+
+| Safar   My Trips / Lisbon      [Timeline] [MAP] [Budget]   [Replan]      |
++----------------------+---------------------------------------------------+
+| DAYS                 |                                                   |
+| [Day 1] [Day 2] [All]|              (Leaflet map + OSM)                  |
+|                      |                        [glass: Fit route]          |
+|  Day 1  (01)(02)(03) |      (01)-------(02)                              |
+|  Day 2  (04)!(05)    |                     \                             |
+|  Day 3  (06)(07)     |                      (04)---!---(05)              |
+|                      |                        (03)---(06)---(07)          |
+| [Show all days]      |                                                   |
+|                      |  Approx. route, not turn-by-turn                  |
+|                      |  (c) OpenStreetMap contributors   [glass: + / -]  |
++----------------------+---------------------------------------------------+
+```
+
+Mobile, 360px:
+
+```text
++----------------------------+
+| Safar / Lisbon    [Timeline]|
++----------------------------+
+|                            |
+|      map fills height      |
+| [glass: Fit]               |
+|      (01)----(02)          |
+|               \            |
+|               (04)--!-(05) |
+|                            |
+| (c) OpenStreetMap          |
++----------------------------+
+| [Day 1] [Day 2] [Day 3]    |
+| Day 2: tiles, lunch, hike  |
+| [Open day 2 timeline]      |
++----------------------------+
+```
+
+Attribution is always visible and never hidden inside a control. Straight-line
+polylines only. Selecting a day chip filters the bottom sheet and highlights
+matching pins; selecting a pin scrolls the sheet to that activity.
+
+### 5.8 Budget
+
+Desktop, 1280px:
+
+```text
++--------------------------------------------------------------------------+
+| Safar   My Trips / Lisbon      [Timeline] [Map] [BUDGET]  Currency: INR  |
++--------------------------------------------------------------------------+
+| Planned  Rs 62,000 (Estimate)       Actual  Rs 14,500   Left  Rs 47,500  |
+| [====planned====] [==actual==]      Variance +Rs 300 over on Food        |
++------------------------------------+-------------------------------------+
+| BY DAY                             | BY CATEGORY                         |
+| Day 1   planned Rs 12,000  actual  | Food       [######----] Rs 18,000   |
+| Day 2   planned Rs 14,000  actual  | Activities [####------] Rs 22,000   |
+| Day 3   planned Rs 12,000  actual  | Transport  [##--------] Rs 10,000   |
+| ...                                | Misc       [#---------] Rs 12,000   |
+|                                    | [ ] pattern = Estimate              |
++------------------------------------+-------------------------------------+
+| SPEND DETAIL                                                             |
+| Day 2 | Lunch near Alfama | Estimate Rs 1,200 | Actual [Rs 1,450] [Save] |
+|       | over by Rs 250 (icon + text)                                     |
++--------------------------------------------------------------------------+
+```
+
+Mobile, 360px:
+
+```text
++----------------------------+
+| Safar / Lisbon  [Timeline] |
+| [Timeline] [Map] [BUDGET]  |
++----------------------------+
+| Planned Rs 62,000          |
+| (Estimate)                 |
+| Actual  Rs 14,500          |
+| Left    Rs 47,500          |
++----------------------------+
+| BY CATEGORY                |
+| Food       Rs 18,000       |
+| [######------]             |
+| Activities Rs 22,000       |
+| [####--------]             |
+| Legend: hatched = Estimate |
++----------------------------+
+| BY DAY                     |
+| Day 1  planned Rs 12,000   |
+| Day 2  planned Rs 14,000   |
+|  Lunch  Est Rs 1,200       |
+|  Actual [Rs 1,450]  over   |
+|           by Rs 250        |
++----------------------------+
+```
+
+Every planned figure has an "Estimate" label. Category names come from the
+API; unknown categories are shown as-is. Empty categories say "No estimate".
+Variance uses an icon and text, not colour alone. Currency is the trip's
+stored currency; see section 6.3.
+
+### 5.9 My Trips
+
+Desktop, 1280px:
+
+```text
++--------------------------------------------------------------------------+
+| Safar   My Trips                      [Search trips...]     [New trip]   |
++--------------------------------------------------------------------------+
+| 3 trips                                      [All] [Upcoming] [Drafts]   |
+| +-------------------------+ +-------------------------+ +---------------+|
+| | (large credited photo)  | | (large credited photo)  | | (fallback)    ||
+| |                         | |                         | | (01)--(02)--(03)||
+| | Lisbon, 5 days          | | Jaipur, 3 days          | | Kochi, 4 days ||
+| | 12-16 Mar 2027          | | 04-06 Apr 2027          | | No dates      ||
+| | 2 people | Rs 80,000    | | 2 people | Rs 45,000    | | No credited   ||
+| | Photo: Author / licence | | Photo: Author / licence | | photo         ||
+| | [Open] [More v]         | | [Open] [More v]         | | [Open] [More] ||
+| +-------------------------+ +-------------------------+ +---------------+|
+|                                                                          |
+| More menu: Duplicate | Share | Delete                                   |
++--------------------------------------------------------------------------+
+| Empty state: route line + "No trips yet" + [Plan your first trip]        |
++--------------------------------------------------------------------------+
+```
+
+Mobile, 360px:
+
+```text
++----------------------------+
+| Safar   My Trips    [New]  |
+| [Search trips...........]  |
+| 3 trips                    |
+| [All] [Upcoming] [Drafts]  |
++----------------------------+
+| (photo 16:9)               |
+| Photo: Author / licence    |
+| Lisbon, 5 days             |
+| 12-16 Mar 2027 | 2 people  |
+| [Open]             [More]  |
++----------------------------+
+| (photo 16:9)               |
+| Photo: Author / licence    |
+| Jaipur, 3 days             |
+| [Open]             [More]  |
++----------------------------+
+| (fallback panel)           |
+| (01)---(02)---(03)         |
+| Kochi, 4 days              |
+| [Open]             [More]  |
++----------------------------+
+```
+
+Photos are the visual anchor. Every card shows its credit or the clearly
+designed fallback; there is no grey placeholder. Search is client-side after
+fetch with a live count. Delete opens a confirm dialog; Duplicate makes a
+copy titled "<Trip> (copy)"; Share opens share management.
+
+### 5.10 Shared trip
+
+Desktop, 1280px:
+
+```text
++--------------------------------------------------------------------------+
+| Safar   Shared read-only trip                                           |
++--------------------------------------------------------------------------+
+| (large credited photo, 260px, flat scrim)                                |
+| Lisbon, 5 days                          Photo: Author / licence /        |
+| 12-16 Mar 2027 | 2 people               Wikimedia Commons                |
+| [Sample plan] or [Includes a demo replan] when applicable                |
++--------------------------------------------------------------------------+
+| (01)--------(02)---!----(03)--------(04)--------(05)                     |
++----------------------+-----------------------------+---------------------+
+| WEATHER              | DAY 2                       | MAP                 |
+| Rain, 24 mm, 14:00   | 09:00 Tile Museum           | (static or Leaflet) |
+| No actions           | Est Rs 500                  | OSM attribution     |
+|                      | 11:30 Lunch near Alfama     |                     |
+| BUDGET               | Est Rs 1,200                |                     |
+| Planned Rs 62,000    |                             |                     |
++----------------------+-----------------------------+---------------------+
+| Read-only: no edit, share, export-to-edit, actual spend or owner email.  |
++--------------------------------------------------------------------------+
+```
+
+Mobile, 360px:
+
+```text
++----------------------------+
+| Safar                      |
+| Shared read-only trip      |
++----------------------------+
+| (photo 200px)              |
+| Lisbon, 5 days             |
+| 12-16 Mar | 2 people       |
+| Photo credit               |
+| [Sample plan] if needed    |
++----------------------------+
+| (01)---(02)--!---(03)      |
+| [Day 1] [Day 2] [Day 3]    |
+| DAY 2                      |
+| 09:00 Tile Museum          |
+| Est Rs 500                 |
+| 11:30 Lunch near Alfama    |
+| Est Rs 1,200               |
+| [Open map]                 |
+| [Open budget]              |
++----------------------------+
+```
+
+Unknown, revoked and expired tokens all return the same neutral page: "This
+link is no longer available." No owner data, actual spend or edit affordance
+appears in the projection.
+
+## 6. Key behaviours
+
+### 6.1 Destination search: search on submit only
+
+Nominatim's usage policy forbids type-ahead or client-side autocomplete. The
+planner does not call it while the user types.
+
+- The Destination field is plain text. No debounce lookup, no suggestion list
+  under each keystroke, no background request on focus.
+- The user presses Enter or activates `[Find destination]`. That one action
+  sends one server request, `GET /api/places/search?q=<text>`, with a maximum
+  of 5 results. The button shows "Searching..." and is disabled in flight.
+- Results appear as a radio list under the field: place name, region/country,
+  and "Search by OpenStreetMap Nominatim" attribution. The first result is not
+  auto-selected. The user chooses one, or chooses "Use my text without a map
+  location".
+- A chosen result stores `name`, `displayName`, `lat` and `lon`. Free text
+  stores only `name`; the trip works, map stops show "Location not set", and no
+  coordinates are invented. Editing the field clears the chosen result until
+  the next submit.
+- Server-side: identify with the configured `NOMINATIM_USER_AGENT`, keep an
+  in-memory cache for repeated queries, serialize upstream calls to stay under
+  one request per second, and return 429 with a plain message when exceeded.
+  Tests count calls: zero while typing, one per submit, cached repeat makes
+  no upstream call.
+- Geoapify remains for local experiences, not destination suggestions.
+
+### 6.2 Weather and the "Demo forecast" mode
+
+Real forecast: Open-Meteo daily precipitation, precipitation probability,
+temperature range and weather code for the trip dates at the destination. Each
+snapshot stores `source: "open-meteo"`, `fetchedAt` and the timezone. The UI
+shows the fetch time and "Forecast, not guaranteed". Dates beyond the
+provider's horizon show "Too far to forecast" with no fabricated numbers.
+
+Disruption rule (shown to the user, not hidden): heavy rain of 20 mm or more in
+a day, or an outdoor activity on a day with 10 mm or more rain, proposes a
+replan. Outdoor categories are hiking, beach, park, walking tour and outdoor
+sightseeing. The rule and its values live in one server module and are tested
+at the threshold.
+
+Demo forecast:
+
+- A demo forecast is a fixed, synthetic fixture in
+  `server/src/fixtures/demoForecast.js`. It is not fetched, not date-based, and
+  never stored in the weather cache. Suggested fixture: "Demo rain, 24 mm on
+  day 2", with a stable `scenarioId: "rain-day-2"`.
+- Entry is always an explicit secondary action labelled "Demo forecast" or
+  "See replanning with a demo forecast". Helper text states: "Uses made-up
+  weather to show how replanning works. Not a real forecast."
+- When real weather is calm, the weather strip says "Forecast looks calm for
+  these dates" and offers the demo entry. When real weather is unavailable or
+  too far out, the same entry appears beside the unavailable message. Demo is
+  never auto-selected and never replaces real weather on first load.
+- Request: `POST /api/trips/:id/replan` with
+  `{ forecastSource: "demo", scenarioId: "rain-day-2" }` or
+  `{ forecastSource: "open-meteo" }`. Server runs the same replan logic with
+  the selected forecast input. Response carries `provenance: "demo"`,
+  `provenanceLabel: "Demo forecast"` and the scenario id.
+- The comparison view shows a persistent full-width band above old and new:
+  "Demo forecast: made-up weather, not a real forecast." The weather reason
+  uses "Demo rain" not a date forecast, for example "Demo forecast: 24 mm on
+  day 2; hike moved to day 3." There is no Open-Meteo timestamp on this view.
+- Rejecting changes nothing. Accepting applies the activity changes and writes
+  `replanHistory` with `{ forecastSource: "demo", scenarioId, appliedAt }`.
+  It does not create or alter a weather snapshot. The trip then shows a
+  persistent note "Last replanned using a demo forecast" near the weather
+  strip and in trip history.
+- Shared view, PDF and `.ics` include that note when the accepted replan came
+  from a demo forecast. A demo never turns into real weather after acceptance.
+- Tests: demo response includes the label, no weather snapshot is created, the
+  real forecast stays unchanged, accepted trip history retains demo
+  provenance, and calm real weather cannot auto-trigger a demo.
+
+### 6.3 Currency
+
+Where USD currently comes from:
+
+- The server accepts a unitless number for `budget` (`server/src/validation.js`)
+  and the AI prompt only calls it "budget per person"
+  (`server/src/services/itinerary.js`). The model output has no currency field.
+- The dollar sign is a client presentation assumption: `$` is hardcoded in
+  `client/src/components/ItineraryCard.jsx` and
+  `client/src/components/BudgetBar.jsx`. The form default of `100`
+  (`client/src/components/ItineraryForm.jsx`) has no currency label.
+- So USD is not a stored or converted value. It is a symbol added by the
+  client. Switching the symbol alone would mislabel every number.
+
+What switching to INR changes:
+
+1. Data: every trip and saved itinerary gains `currency` (`"INR"` or `"USD"`),
+   fixed at creation. Existing records without the field are stamped `USD`
+   and stay labelled USD; there is no silent conversion. Duplicate keeps the
+   original currency.
+2. Prompt: the server sends the currency code and unit rule, for example "All
+   costs are in Indian rupees (INR), whole rupees, per person where noted."
+   The model then estimates in rupees. This is a different magnitude and may
+   produce different estimates; it is not a conversion of the old USD output.
+3. Validation and arithmetic: budget input is a number in the selected
+   currency. No conversion or exchange-rate service is added. Mixing currencies
+   inside one trip is not allowed.
+4. Formatting: one formatter, `Intl.NumberFormat("en-IN", { style: "currency",
+   currency, maximumFractionDigits: 0 })` for INR and `en-US` for USD, used in
+   itinerary, budget, share, PDF and `.ics` notes. Inputs show the symbol or
+   code (`Rs` or `INR` in text labels; the rupee sign is allowed in the input
+   prefix). Totals and comparisons are always within the trip's own currency.
+5. Labels: budget helper text reads "Budget per person (INR)" or "(USD)".
+   AI costs remain "Estimate"; no exchange rate is implied.
+
+Recommended default: new trips use INR, because the product is built for an
+Indian audience; the planner lets the user switch to USD before creating the
+trip. This is a product decision to confirm under open questions.
+
+### 6.4 Weather-triggered replan comparison
+
+- The weather strip names the day and reason, with a single `[Review replan]`
+  action. Opening it shows old plan on the left and proposed plan on the right
+  on desktop, stacked old-then-new on mobile.
+- Every changed activity carries a tag with icon and text: Kept, Moved,
+  Replaced, Added or Removed. Each changed row gives the weather reason and
+  values ("Rain 14 mm on day 2, hike moved to day 3"). Kept rows are collapsed
+  behind "Show unchanged (N)".
+- "Accept replan" applies in one action, shows a toast "Replan accepted", and
+  adds an Undo action (10 seconds) plus a history entry. "Keep current plan"
+  dismisses without changes. No partial silent edits.
+- Regenerate one day and local-experience suggestions are labelled "AI" when
+  model-generated and "Sample" when fallback content is used. Both are
+  disabled with an explanation when no Gemini key is configured or offline.
+- Replanning never moves a booking the user has marked paid or locked. Locked
+  rows show "Kept because locked" and are not changed.
+
+### 6.5 Editing
+
+- Add activity (title, optional place, time, estimated cost, category).
+- Reorder inside a day and between days. Pointer drag uses dnd-kit. A visible
+  "Move up / Move down" menu on each activity is the keyboard and screen-reader
+  alternative, with live announcements. Space to lift, arrows to move, Space
+  to drop, Escape to cancel is also supported.
+- Remove shows an Undo toast for 10 seconds. Undo/Redo stack with Cmd/Ctrl+Z
+  and Shift+Cmd/Ctrl+Z covers add, remove, reorder, accepted replan and actual
+  spend.
+- Every edit is saved through a version-checked request. A stale write returns
+  409 and the UI offers "Reload latest" or "Keep my copy" rather than
+  overwriting another tab.
+- No editing controls appear on the shared view.
+
+### 6.6 Sharing and export
+
+- Share management lives inside an owned trip. "Create share link" makes a
+  256-bit random token, stored only as SHA-256, and shows the URL once with a
+  copy button. Status is Enabled or Disabled. "Revoke link" disables it at
+  once; creating a new link invalidates the old one.
+- Shared route `/shared/:token` is read-only: itinerary, map, budget planned
+  totals, weather or demo note, photo credits. No actual spend, owner email,
+  edit controls or "My Trips" actions. Unknown, revoked and expired tokens
+  share one neutral unavailable page.
+- PDF is client-generated from the loaded trip: header photo and credit if
+  present, route summary, days, estimated labels, sample/demo labels, OSM
+  attribution for any map image, page numbers.
+- `.ics` uses floating local times for the destination, one event per timed
+  activity with location when known, and a calendar name "Safar: <trip>".
+  Untimed activities are omitted with a note rather than given an invented
+  time.
+
+### 6.7 Trust labels
+
+One label component renders these and each is tested for presence where its
+content appears:
+
+| Label | Trigger | Appears on |
+| --- | --- | --- |
+| Sample plan | API `source: "sample"` | Trip, planner result, share, PDF, duplicate |
+| Estimate | AI or sample cost | Itinerary rows, budget, share, PDF |
+| Demo forecast | Demo replan requested | Comparison, accepted trip note, share, PDF |
+| AI | Model-generated day or suggestion | Result block; removed if fallback replaces it |
+| Forecast, not guaranteed | Real Open-Meteo snapshot | Weather strip with fetched time |
+| Photo credit | Any Wikimedia image | Photo header, My Trips card, place sheet, PDF |
+
+## 7. States
+
+Every data view has loading, empty, error and success states. Skeletons match
+the final layout so nothing shifts when data arrives. Error copy says what
+failed and offers one next action. Retry never loses form input.
+
+| Surface | Loading | Empty | Error | Success |
 | --- | --- | --- | --- | --- |
-| Itinerary | Intro copy, no fake rows | Skeleton plus status | Timeline plus budget | Notice, previous data kept |
-| Save | Button disabled until destination | "Saving" plus status | ID notice with copy | Notice, no data loss |
-| Load | Hint with ID format | "Loading" plus status | Timeline replaces view | Inline error under input |
-| Experiences | Short hint | "Searching" plus status | List of 1 to 15 | Inline error under form |
+| Landing | Static shell; sample card reserved | Not applicable | Sample preview unavailable with retry; hero still works | Primary CTA opens planner |
+| Login | Button "Signing in...", disabled | Not applicable | Notice above form, email kept, password cleared | Redirect to planner or My Trips |
+| Sign up | Button "Creating account...", disabled | Not applicable | Inline field or server notice, input kept except password | Redirect to planner or My Trips |
+| Planner | Route preview with skeleton stops; Continue disabled in flight | Fresh form; review says "Nothing to generate yet" | Inline validation or notice, all entered values kept | Valid summary, then generating state |
+| Generating | Skeleton day blocks and route stops; status "Finding places and checking the route"; no fake percent | API `source: "sample"` shows Sample plan badge and explanation | Retry and "Back to edit"; inputs kept | Days appear in order, then focus moves to trip heading |
+| Itinerary | Header photo band, route rail and day skeletons | New trip with no activities: "Add your first activity" | Load failed with retry; photo failed uses fallback | Trip title focused, last action toast |
+| Weather strip | "Checking forecast..." with skeleton line | Too far or no dates: "Add dates to check weather" | Weather unavailable with retry; Demo forecast stays available | Real forecast with fetch time, or calm message plus demo entry |
+| Replan | Comparison skeleton, Accept disabled | No meaningful change: "No weather change needed" | Replan failed; keep current plan, retry | Accept success toast + Undo; reject returns focus to Replan |
+| Photo | Fixed-ratio fallback skeleton in surface tone | Designed route-line fallback, caption "No credited photo available" | Same fallback; no broken image icon | Image with visible credit and licence |
+| Place details | Sheet skeleton with photo block and lines | No description: facts and actions only | Fetch failed with retry, Back still works | Facts, credit and directions available |
+| Map | Map frame with "Loading map..." label and OSM attribution; controls disabled | No located stops: route-line fallback plus "Add a location to a stop" | Tiles failed: message, attribution, "Open in OpenStreetMap" link | Pins and approximate route with shared selection |
+| Budget | Totals and bars skeleton with tabular widths | No costs: "No estimates yet" and "Add an estimated cost" | Save actual failed: inline notice, value kept, retry | Saved indicator, totals update |
+| My Trips | Three photo-card skeletons | Route-line panel, "No trips yet", `[Plan your first trip]` | Load failed with retry; photos fall back individually | Live count, new trip appears first |
+| Shared trip | Header and day skeletons | Trip with no activities shows days and "No activities listed" | Unavailable page for unknown/revoked/expired; transient error offers retry | Read-only view with shared band |
+| Account/session | Top bar skeleton | Not applicable | Session expired: sign-in dialog, current unsaved form kept in memory | Signed-in nav shows user menu |
 
-## 9. Motion
+## 8. Data model
 
-Tokens: `--dur-1: 120ms`, `--dur-2: 160ms`, `--dur-3: 200ms`,
-`--dur-4: 250ms`, `--ease-out: cubic-bezier(0.2, 0, 0, 1)`,
-`--ease-in: cubic-bezier(0.4, 0, 1, 1)`.
+MongoDB via Mongoose. All owned documents carry `ownerId`.
 
-| Element | Motion | Duration |
+- `User`: `_id`, `email` (unique, lowercase), `passwordHash`, `createdAt`,
+  `updatedAt`, `preferences.theme`, `preferences.currency`.
+- `Session`: `_id`, `tokenHash`, `userId`, `createdAt`, `expiresAt` (TTL),
+  `lastSeenAt`.
+- `Trip`: `_id`, `ownerId`, `title`, `destination { name, displayName, lat?,
+  lon? }`, `startDate?`, `days`, `people`, `budgetPerPerson`, `currency`
+  (`"INR"` or `"USD"`), `interests[]`, `source` (`"ai"` or `"sample"`),
+  `days[]` (day number, date?, activities[]), `budgetBreakdown`, `photo
+  { commonsPage, imageUrl, thumbUrl, author, authorUrl, licence,
+  licenceUrl }?`, `weatherSnapshots[]`, `replanHistory[]`, `version`,
+  `createdAt`, `updatedAt`.
+- `Activity`: `id`, `time?`, `title`, `description`, `category`, `place
+  { name, address?, lat?, lon? }`, `estimatedCost`, `actualCost?`,
+  `locked`, `source` (`"ai"`, `"sample"`, `"user"`, `"replan"`).
+- `WeatherSnapshot`: `_id`, `tripId`, `source: "open-meteo"`, `fetchedAt`,
+  `timezone`, `days[] { date, precipitationMm, probability, tempMin,
+  tempMax, weatherCode }`. Demo data is never written here.
+- `ReplanProposal`: `_id`, `tripId`, `ownerId`, `baseVersion`,
+  `forecastSource` (`"open-meteo"` or `"demo"`), `scenarioId?`, `weatherDays`
+  (snapshot copy or fixture copy), `changes[]`, `status` (`"open"`,
+  `"accepted"`, `"rejected"`, `"expired"`), `createdAt`.
+- `ReplanHistoryEntry`: `forecastSource`, `scenarioId?`, `acceptedAt`,
+  `summary[]`.
+- `ShareLink`: `_id`, `tripId`, `ownerId`, `tokenHash`, `createdAt`,
+  `revokedAt?`, `expiresAt?`, `lastAccessedAt?`.
+- `PlacePhotoCache`: key `normalized destination + coordinates`, response
+  (including null), `fetchedAt`, `expiresAt`.
+- `SearchCache`: normalized query, results, `fetchedAt`, `expiresAt`. Search
+  cache is written only after an explicit submit.
+
+## 9. API
+
+All routes return JSON under `/api`. Auth uses cookie `safar_session`
+(httpOnly, SameSite=Lax, Secure in production, path `/`). Errors are
+`{ error: { code, message, fields? } }`.
+
+| Method and path | Purpose | Notes and errors |
 | --- | --- | --- |
-| Button, input, chip hover and focus | background, border, outline colour | 120ms |
-| Notice enter | opacity 0 to 1, translateY 4px to 0 | 160ms ease-out |
-| Panel collapse/expand (mobile) | grid-template-rows 0fr to 1fr, opacity | 200ms |
-| Timeline replace | opacity 0 to 1 | 160ms |
-| Day marker | background colour change | 160ms |
-| Copy ID confirmation | text swap, no animation | instant |
+| `POST /api/auth/signup` | Create account and session | 400 validation, 409 email exists (generic on login only) |
+| `POST /api/auth/login` | Sign in | 401 generic; rate-limited; new session id |
+| `POST /api/auth/logout` | Delete session | 204 |
+| `GET /api/auth/me` | Current user and preferences | 401 if absent |
+| `PATCH /api/auth/preferences` | Theme, default currency | Valid enum values only |
+| `GET /api/places/search?q=` | Explicit Nominatim search | Max 5; 400 long/empty; 429 rate limit; no suggestion endpoint |
+| `POST /api/places/photo` | Wikimedia photo lookup | Body name, lat, lon; returns photo or null; server timeout/cache |
+| `GET /api/trips` | Owner's trips, newest first | Summary includes photo credit, currency, labels |
+| `POST /api/trips` | Generate and save trip | Existing itinerary input plus currency; 502 with no partial save |
+| `POST /api/trips/generate` | Preview without saving | Returns same labelled result; optional for planner review |
+| `GET /api/trips/:id` | Full owned trip | 404 for other users' ids |
+| `PATCH /api/trips/:id` | Title, dates, budget edit | Requires `version`; 409 stale |
+| `POST /api/trips/:id/duplicate` | Copy trip | Keeps currency, photo, planned estimates and source labels; clears actual spend; title gets "(copy)" |
+| `DELETE /api/trips/:id` | Delete owned trip | 204 |
+| `POST /api/trips/:id/activities` | Add activity | Body validated; increments version |
+| `PATCH /api/trips/:id/activities/:activityId` | Edit, move, set actual | Movement includes target day and index |
+| `DELETE /api/trips/:id/activities/:activityId` | Remove activity | Client keeps undo payload for 10s |
+| `POST /api/trips/:id/days/:day/regenerate` | Regenerate one day | Marks AI or Sample; disabled without key |
+| `GET /api/trips/:id/forecast` | Real weather for trip dates | Caches; horizon error state; no demo fallback |
+| `POST /api/trips/:id/replan` | Create proposal | `forecastSource` real or demo; response provenance |
+| `POST /api/trips/:id/replan/:proposalId/accept` | Apply proposal | Version checked; writes replanHistory |
+| `POST /api/trips/:id/replan/:proposalId/reject` | Dismiss proposal | No trip change |
+| `POST /api/trips/:id/share` | Create or replace link | Returns raw token once |
+| `DELETE /api/trips/:id/share` | Revoke link | Immediate |
+| `GET /api/trips/:id/share` | Link status | Never returns raw token |
+| `GET /api/shared/:token` | Public read-only trip | Projection excludes owner, actuals, emails; no-store |
+| `GET /api/trips/:id/export` | Optional data for PDF/ICS | Client can export from loaded data; any server export labels source |
 
-No entrance stagger, no shimmer, no parallax, no auto-playing motion, no
-transitions on `height` or `width` for layout-critical elements. Under
-`prefers-reduced-motion: reduce`, all durations collapse to 1ms and transforms
-are removed, leaving only instant state changes.
+The legacy `POST /api/itinerary` and `GET /api/itinerary/:id` remain only if a
+compatibility test requires them; new client code never calls them. Retire in
+the same release as the switch. Do not leave a public ID-based read path.
 
-## 10. Accessibility (WCAG 2.2 AA)
+## 10. Motion
 
-- **Structure.** One `h1`, section `h2`s, day `h3`s, activity `h4`s. Header,
-  nav-free `main`, `footer` landmarks. Skip link "Skip to itinerary" as the first
-  focusable element.
-- **Keyboard.** All controls reachable in DOM order. No traps. Timeline rows are
-  not focusable because they are not interactive; the copy button and form
-  controls are. Visible `:focus-visible` outline: 2px `--focus` with 2px offset
-  and 2px radius. `scroll-margin-top: 88px` on headings so sticky headers never
-  obscure focused or targeted content (2.4.11).
-- **Target size.** 44x44px for buttons and icon buttons, 24x24px minimum for
-  links and checkbox targets (2.5.8).
-- **Forms.** Every input has a visible label. Hints and errors are wired with
-  `aria-describedby`; invalid fields get `aria-invalid="true"`. The error notice
-  is `role="alert"` and the first invalid field receives focus on submit.
-- **Status messages.** `role="status"` for progress and success, `role="alert"`
-  for errors, both in the same DOM position so they are announced reliably.
-- **No colour-only meaning.** Selected chips add a check icon and a 2px border.
-  Budget segments are paired with a text legend. Error and success notices have
-  icons and explicit words. Day markers use text labels.
-- **Contrast.** All text pairs meet 4.5:1, all meaningful boundaries meet 3:1
-  (section 3.3).
-- **Reflow and zoom.** No horizontal scroll at 320px, usable at 200% zoom,
-  text spacing overrides do not clip content (1.4.12).
-- **Reduced motion.** Section 9.
-- **Language and titles.** `<html lang="en">`, document title "Safar, trip
-  planner". Theme changes set `color-scheme` so native controls match.
-- **Consistency.** Help text, error placement and button order are identical in
-  every panel. Destination typed in the trip brief prefills the local
-  experiences field when empty, to avoid redundant entry (3.3.7).
-- **Copy.** Plain language, no jargon, no time-limited actions.
+Timing exists to explain change, not to delay it. `prefers-reduced-motion:
+reduce` jumps every item to its final state, removes transition and keeps
+status announcements. Only `transform`, `opacity` and SVG `stroke` animate.
 
-Verification: axe-core scan at 1440x900 and 390x844, keyboard-only pass, 200%
-zoom pass, and `prefers-reduced-motion` pass. Any violation is fixed before the
-screenshots are taken.
+| # | Trigger | Motion | Duration | Easing | Reduced motion |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Landing route story scrolls | Progress stroke advances between stops; active stop caption swaps and pin scales 1 to 1.1 | Scroll-linked; caption 180ms | Linear stroke, ease-out UI | All stops and stroke shown complete; no scroll-linked motion |
+| 2 | Itinerary opens with located days | Route rail draws in day order with 100ms stagger; map lines appear together; selected day pin scales 1 to 1.15 | 600ms draw, 160ms selection | ease-out | Route and selection shown at once |
+| 3 | Generate submitted | Skeleton days and skeleton route stops appear; each real day block enters opacity 0 / translateY 8px to 1 / 0 with 80ms stagger | 200ms skeleton, 240ms per day | ease-out | Skeleton static; all days at once |
+| 4 | Replan proposal opens | Bottom sheet slides up on mobile; desktop comparison crossfades | 240ms | ease-out | Appears immediately |
+| 5 | Accept replan | Changed rows flash `--highlight-soft`; proposed content swaps; route rail stop updates | 220ms rows, 300ms swap | ease-out | Instant swap, same toast and Undo |
+| 6 | Budget edit saved | Bar segments transition `scaleX`; totals crossfade | 180ms | ease-out | Values update at once |
+| 7 | Any button, chip or row | Press scale 0.98; hover background and border | 120ms | ease-out | Colour only, no scale |
+| 8 | Toast enter and exit | Opacity and translateY 8px in; opacity out | 160ms in, 120ms out | ease-out in, ease-in out | Opacity only |
+| 9 | Save/share success | Check icon stroke draws once beside confirmation | 300ms | ease-out | Icon complete |
 
-## 11. Gaps: design ideas the backend cannot support
+No fade-up reveal on landing or any section. No spinner-only feedback, no
+looping decoration, no progress that is not backed by real state.
 
-These were considered for the redesign and are excluded, or adjusted, because
-the current API cannot support them. No server changes are proposed.
+## 11. Accessibility and keyboard
 
-1. **Trip dates and a date picker.** The API accepts `days` (1 to 30) only. There
-   is no start date, end date or calendar field, and no timezone. The UI shows
-   "2 days" and never a date range.
-2. **Weather and weather-aware replanning.** No weather endpoint exists and the
-   README lists replanning as not implemented. No weather chip, forecast or
-   "indoor alternative" is shown.
-3. **Currency selection and locale money formatting.** `budget`, `totalBudget`
-   and `estimatedCost` are unitless numbers with no currency code. The current
-   product already renders `$`, so the redesign keeps a single `$` presentation
-   and documents it as an assumption. No currency switcher.
-4. **Destination and place imagery.** Itinerary responses have no images. Local
-   experiences return only `name`, `address`, `category`, `lat`, `lon`. No
-   photos, thumbnails or hero images.
-5. **Ratings, reviews, price level, opening hours, booking links.** None of these
-   fields are returned by Geoapify extraction or stored by the API. The place
-   rows show name, category and address only.
-6. **A "local pick" badge on activities.** The Gemini prompt asks for
-   `localPick: true`, but `ActivitySchema` in `server/src/models/Itinerary.js`
-   does not declare the field, so it is dropped when a trip is saved. Unsaved AI
-   responses would show the badge and loaded trips would not. To keep saved and
-   unsaved views identical, the badge is not used. Fixing this needs a server
-   schema change.
-7. **Distance from the destination centre or walking time.** `lat` and `lon` are
-   returned per place, but the geocoded centre is not returned and there is no
-   routing service. No distance or travel time is displayed.
-8. **Map view.** Coordinates exist, but there is no tile provider, API key or map
-   dependency, and adding one would be a new feature and a new external
-   dependency. No map.
-9. **Trip library, history or accounts.** There is no list endpoint and no auth.
-   Only load-by-ID is possible, and the UI repeats the README warning that
-   anyone with an ID can read that trip.
-10. **Editing, reordering, deleting or duplicating activities and trips.** No
-    PATCH or DELETE routes exist. The timeline is read-only.
-11. **Sharing links, PDF export, print layout, calendar export.** No share or
-    export endpoint. A print stylesheet alone would be a new, unverified surface,
-    so it is out of scope.
-12. **Filtering, sorting or paginating local experiences.** The endpoint accepts
-    only `destination`, returns at most 15 items and caches for 24 hours. No
-    filter chips, sort control or "load more".
-13. **Labelling output as AI or sample fallback.** The response has no flag that
-    distinguishes Gemini output from the deterministic fallback. The UI
-    therefore makes no claim about how a plan was produced.
-14. **Activity duration, travel time between stops, or timezone-aware times.**
-    `time` is a plain `HH:MM` string. No end time or duration is shown.
-15. **Regenerating a single day.** No per-day endpoint.
-16. **Budget consistency guarantees.** Activity costs are not guaranteed to sum
-    to `totalBudget`, and AI output is not schema-validated. The budget summary
-    shows the API totals, and when the summed activity costs differ from the
-    reported total it says so in plain text instead of silently reconciling.
-17. **Per-person versus total clarity.** `budget` is per person, `totalBudget` is
-    budget times people. The UI labels both explicitly and never mixes them.
+- Skip link to main; landmarks `<header> <nav> <main> <footer>`. One `h1` per
+  screen. Heading order never skips a level.
+- Full keyboard path: landing -> planner steps -> itinerary -> map -> budget ->
+  share management. Planner: Enter advances, Escape goes back one step with a
+  confirmation if text is entered. Chip groups use arrow keys and roving
+  tabindex. Reorder has the visible Move up/down menu.
+- Command palette: Cmd/Ctrl+K opens Go to My Trips, New trip, Search trips,
+  Toggle theme; Escape closes and returns focus to opener.
+- Focus ring: 2px `--focus` with 2px offset. Glass control focus uses the double
+  ring in section 3.5. Focus is never removed and never hidden behind sticky
+  bars.
+- Dialogs and sheets: labelled title, focus trap, Escape closes, focus returns
+  to the trigger. The mobile day rail scrolls the active chip into view.
+- Live regions: generation, weather load, reorder, accept, undo and export
+  status use `aria-live="polite"`; errors use `role="alert"`.
+- Targets: 44x44px minimum for controls; inline links at least 24x24px with
+  spacing.
+- Text contrast from the measured table; text on photos always on a scrim or
+  opaque band; amber never used as light-mode text.
+- Forms: visible labels, `aria-describedby` hints and errors, `aria-invalid`,
+  error summary linked to fields, autocomplete attributes, no placeholder as
+  label.
+- Route line SVG has `role="img"` with a concise text summary; the adjacent day
+  controls remain the primary navigation. Map has a text day list equivalent.
+- Motion respects reduced motion; photos and map have text alternatives; zoom
+  to 200% and 320px reflow without horizontal page scroll.
 
-## 12. Assets and implementation notes
+## 12. Responsive layout
 
-- **Logo.** Redraw `docs/logos/safar.svg` and `client/public/favicon.svg` as one
-  flat mark: a solid teal square with a white route line and pin, no gradient, no
-  shadow, 32px grid. The wordmark is live text in Plex Sans 600, not an image.
-  SIH and Jain logos are not touched.
-- **Icons.** `@phosphor-icons/react`, regular weight, 16/20/24px. Initial set:
-  MapTrifold, MapPin, Clock, Wallet, Users, Sun, Moon, Warning, CheckCircle,
-  MagnifyingGlass, FloppyDisk, FolderOpen, Copy, ArrowClockwise, CaretDown.
-- **Files.** `client/src/styles/{tokens,base,layout,components}.css` imported by
-  `client/src/styles/index.css`; components under `client/src/components/` with
-  the names in section 7; shared primitives in
-  `client/src/components/primitives/`.
-- **Dependencies added (client only).** `@fontsource-variable/ibm-plex-sans`,
-  `@fontsource/ibm-plex-mono`, `@phosphor-icons/react`. If the registry is
-  unreachable during the build, the fonts fall back to vendored woff2 files in
-  `client/src/assets/fonts/` and the icons to inline SVG, and this document will
-  be updated with the actual choice.
-- **Removed.** Inter from the CSS stack, the indigo `#7c5cff` accent, the header
-  gradient, and the dark-only theme.
-- **README.** Update the UI description, screenshots, demo and tech stack rows
-  after the build is verified. The connection sentence, LICENSE and the SIH and
-  Jain logos stay as they are.
+- 1024px and up: 12-column max-width 1280px. Itinerary uses 240px rail, fluid
+  centre column and 360px right column. My Trips uses 3 photo cards; map keeps
+  a 280px day rail.
+- 768 to 1023px: 8 columns. Itinerary rail becomes a top summary; map and
+  budget remain right tabs or below timeline. My Trips uses 2 cards.
+- Under 768px: 4 columns, 16px gutters. Single column. Header photo, title and
+  route rail come first. Secondary actions live in a menu; Map and Budget are
+  full tabs; planner asks one full-height question at a time with a sticky
+  bottom action bar and safe-area padding. My Trips uses 1 card. No table-like
+  horizontal scroll except the intentional day rail.
+- No sideways page scroll at 360px. Long destination names wrap to two lines
+  and truncate titles only in list rows, never in the trip heading.
+- Safe areas: bottom padding uses `env(safe-area-inset-bottom)` for sticky bars
+  and sheets.
 
-## 13. Verification plan (after approval)
+## 13. Security and privacy
 
-1. `cd client && npm run lint && npm run build`.
-2. `cd server && npm test` and `npm run lint` (unchanged code, regression check).
-3. `npm audit --audit-level=moderate` in both packages.
-4. Playwright at 1440x900 and 390x844: generate, save, reload, load, local
-   experiences, bad input (blank destination, 31 days, malformed ID), empty,
-   loading, error states, keyboard tab order, reduced motion.
-5. axe-core scan at both viewports; zero violations at `serious` and `critical`.
-6. Retake `docs/screenshots/` (generate, save, load, local experiences, mobile),
-   `docs/demo.mp4` (20s) and `docs/demo.gif` (20s), each under 10 MB, using a
-   temporary MongoDB, fake API keys and seeded sample places, with a visible
-   SAMPLE DATA badge in the capture only.
-7. Write `REPORT.md` with real command output, measured results, and an
-   Unverified section.
+- Passwords hashed with scrypt and constant-time verification; login errors are
+  generic; signup and login are rate-limited; session token stored hashed,
+  cookie httpOnly, rotated on login, deleted on logout.
+- Authorization: every owned route loads by `_id` and `ownerId = session
+  user`; another user's trip, activity or proposal returns 404. Tests create
+  two fake accounts and prove cross-user read, write, delete, share management
+  and export all fail.
+- Validation on every body and query; reject unknown keys or ignore them
+  explicitly; block Mongo operator objects; JSON body limit; parameterized
+  queries.
+- Share tokens are 32 random bytes, stored hashed, revocable, `no-store`.
+  Shared projection omits owner, emails, actuals, internal ids that are not
+  needed and share status details.
+- Prompt injection: user text stays in the existing delimited JSON data block;
+  place and weather text are passed as data, not instructions; structured JSON
+  output is schema-validated before saving. Never trust model coordinates as
+  real places: verify against geocoded place data or mark absent.
+- No secrets in client bundles or logs. `.env` is not read. External calls
+  (Nominatim, Geoapify, Wikimedia, Open-Meteo, Gemini) are server-side with
+  timeouts, response size limits and clear errors.
+- Photo URLs are restricted to the configured Commons thumbnail hosts; no
+  server-side arbitrary URL fetch. PDF export escapes user text.
+- Dependency audit and gitleaks gates stay green.
 
-## 14. Approval checklist
+## 14. Libraries
 
-Please confirm or change these four decisions before I build:
+These are proposals, not installed. Confirm exact versions and peer
+compatibility at install time, and ask before any paid service.
 
-1. **Theme:** light by default, follows the OS, manual toggle in the header,
-   choice stored locally.
-2. **Desktop layout:** 360px form rail plus flexible timeline column, as drawn in
-   6.1, with the rail sticky above 1200px.
-3. **Local pick badge:** dropped, because `localPick` is not stored (gap 6). The
-   alternative is a small server schema change, which is out of scope.
-4. **Currency:** keep a single `$` presentation with no switcher (gap 3).
+- Client: `react-router-dom`, `leaflet` + `react-leaflet`,
+  `@phosphor-icons/react`, `@fontsource-variable/ibm-plex-sans`,
+  `@fontsource/ibm-plex-mono`, `@dnd-kit/core` + `@dnd-kit/sortable` with
+  keyboard sensor, `jspdf`, a small in-repo `.ics` generator, existing `axios`.
+- Server: existing Express, Mongoose, axios, `@google/genai`; add
+  `cookie-parser` and an expiry index on Session. No new third-party auth
+  provider, no paid maps, no exchange-rate API.
+- Tests: existing `node:test` + supertest and temporary Mongo helper; browser
+  checks use the built-in browser tool, plus axe-core checks during the
+  accessibility pass.
 
-Also confirm the copy in section 7 and the token values in section 3, in
-particular `#0F6E63` as the only accent and the four teal budget tints instead
-of multi-hue categories.
+## 15. Risks and mitigations
+
+| Risk | Mitigation |
+| --- | --- |
+| Wikimedia attribution or licence unavailable | Require all fields; otherwise designed fallback. Cache licence metadata with the photo. |
+| Nominatim rate limit or policy breach | Explicit submit only, server serialization, cache, User-Agent, 429 copy. Tests count calls. |
+| Demo forecast mistaken for real weather | Separate provenance field, forced visual band, no weather snapshot write, persistent accepted-replan note, tests. |
+| LLM currency drift after INR switch | Currency passed in prompt and stored per trip; output validated as finite non-negative numbers; old trips remain USD; no automatic conversion. |
+| Route line becomes decoration or misleads | Only connects real stops; text equivalent; straight lines labelled approximate; hollow stop when unlocated. |
+| Glass unreadable on bright photos or maps | Only over maps/photos; dark 78% fill, measured worst-case 7.78:1; flat scrim; solid fallback. |
+| Photo layout shift and slow mobile | Explicit dimensions, Commons thumbnails, lazy loading, 16:9 card ratio and fixed header height. |
+| Large itinerary (30 days) overwhelms mobile | Day tab/rail, horizontal route strip with count, virtualized or lazy day sections if needed, sticky day heading. |
+| Concurrent edits overwrite | `version` check with 409 and explicit recovery choice. |
+| Shared link leaks actual spend or owner | Projection allowlist and two-user/shared tests; no actuals in public schema. |
+| PDF/ICS mismatch with app | Build from the same loaded trip and label map, share notes and sample/demo labels. |
+
+## 16. Build order and first vertical slice
+
+No app code is built until this document is approved. After approval:
+
+Phase 0, repository and design foundation (small): confirm `fix/gemini` merge,
+token CSS, IBM Plex and Phosphor setup, route-line component primitives,
+fixture types. Keep local commits.
+
+Phase 1, the only screen built before the next approval: itinerary vertical
+slice.
+
+- Screen: `/trips/sample` using a clearly labelled fixture trip, no auth and no
+  backend changes yet. Fixture lives in `client/src/fixtures/tripSlice.js` and
+  is titled "Sample plan". This is sample data for the slice, not a hidden mock
+  in production.
+- Content: header photo and credit, title, weather strip, route rail, five day
+  blocks with 8 to 10 activities and estimates, map with OSM tiles, straight
+  route polylines, shared selection, budget summary. Use real credited
+  Wikimedia photos selected at build time, with author, licence and source in
+  the fixture.
+- Include loading, empty, error and photo-fallback states. Use a small async
+  fixture loader so the state can be exercised without a debug panel in the
+  page.
+- Check at 360, 768 and 1280px in light and dark, keyboard day selection,
+  reduced motion, no sideways scroll, and measured contrast over photo and
+  glass controls.
+- Deliverable to you: screenshots of the slice at phone and desktop widths,
+  light and dark, plus a short note on what is still rough. Then stop. Do not
+  start login, planner, My Trips, share, budget screen or backend until you
+  approve the slice.
+
+Phase 2 onward, after slice approval, following the attached priority order
+with the data model above:
+
+1. Secure auth, sessions and account-scoped trip shell.
+2. Validated AI itinerary, currency field, sample labelling.
+3. Real weather, replan compare, accept/reject, Demo forecast.
+4. Editing, undo, one-day regenerate.
+5. Map tab and linked timeline.
+6. Budget tab with planned and actual in trip currency.
+7. Place details, directions, Wikimedia attribution and fallback.
+8. My Trips with photos, search, duplicate and delete.
+9. Share links and read-only view.
+10. PDF and `.ics` export, landing route story and final pass.
+
+Each screen: build, screenshot desktop and mobile, critique honestly, fix
+before moving on, and record the four signature moments with browser captures
+for review. Keep `PROGRESS.md` current if the project adopts that process.
+
+## 17. Done and verification
+
+- New code is typed (or the chosen JS setup has equivalent checked contracts),
+  lint, type-check, server tests, client build, `npm audit`, gitleaks,
+  Playwright and axe pass. Run the suite twice, the second time from a
+  temporary clean local clone. Include the two-account isolation proof.
+- Check the real flows in a browser at 360, 768 and 1280px, light and dark:
+  sign up, plan, generate, see sample label, open trip, trigger real or demo
+  replan, accept, undo, edit, add actual spend, place details, share, revoke,
+  export.
+- Verify contrast on running pixels for text over the trip photo, caption
+  plate and glass controls.
+- Verify destination search makes zero requests while typing and one on
+  submit; demo forecast shows its label in comparison and after accept; USD
+  legacy trip and INR new trip both format correctly; landing has no fade-up
+  and reduced motion shows the full story.
+- Produce screenshots, a 20-second demo video and a GIF under 10 MB, plus a
+  README matching the code. `REPORT.md` lists evidence and unverified items.
+
+## 18. Open questions and gaps
+
+Each has a proposed default so work can proceed if you do not answer.
+
+1. Default currency for new trips: INR or USD? Proposed: INR, with an explicit
+   currency choice in the planner and legacy records kept as USD.
+2. How much photo licence risk is acceptable? Proposed: show only images with
+   a named author and a recognised free licence; everything else uses the
+   designed fallback.
+3. Forecast horizon beyond Open-Meteo's range: proposed "Too far to forecast"
+   plus Demo forecast, never estimated weather.
+4. Demo scenario set: one synthetic rain-on-day-2 fixture or several? Proposed:
+   one fixture first, so the label and flow stay simple; more can be added
+   later.
+5. Locking: should paid or booked activities be a manual lock only? Proposed:
+   yes, a per-activity lock toggle in the edit menu, no automatic booking
+   detection.
+6. Shared link expiry: optional or fixed? Proposed: no expiry by default,
+   revocable at any time, with an optional expiry field set by the owner.
+7. PDF map image: a static map capture versus a text day summary? Proposed:
+   text route summary plus day list in the first build; add a map image only if
+   it keeps OSM attribution legible on every page.
+8. Existing itinerary endpoint and database data: cut over with legacy trips
+   stamped USD? Proposed: yes, keep the old read path only until a one-time
+   import into owner accounts is available; no anonymous public access after
+   cutover.
+9. Production deployment and HTTPS cookie settings: proposed same-origin
+   client and API behind HTTPS with `SameSite=Lax`, `Secure`, and CORS
+   allowlist only for local development.
+10. Exact design system implementation: plain CSS custom properties in one
+    stylesheet or Tailwind with tokens. The repo currently has no Tailwind.
+    Proposed: plain CSS modules and one token stylesheet in the first slice to
+    avoid adding a styling framework before the art direction is approved.
