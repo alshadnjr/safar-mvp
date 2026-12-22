@@ -74,7 +74,7 @@ async function generateItinerary({ destination, days, budget, people, interests 
     return JSON.parse(text);
   } catch (e) {
     console.error("Gemini Generation Error:", e);
-    throw new Error("Failed to generate itinerary with AI");
+    throw new Error("Failed to generate itinerary with AI", { cause: e });
   }
 }
 
