@@ -58,6 +58,7 @@ export default function ReplanSheet({
   }
 
   const isDemo = proposal.forecastSource === 'demo'
+  const isSample = proposal.forecastSource === 'sample'
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
@@ -84,6 +85,14 @@ export default function ReplanSheet({
             <span>
               <strong>Demo forecast: sample data, not real weather.</strong> This proposal is a demonstration, not a
               weather forecast.
+            </span>
+          </p>
+        ) : isSample ? (
+          <p className="provenance">
+            <Flask size={18} aria-hidden="true" />
+            <span>
+              <strong>Sample forecast: made-up weather, not a real forecast.</strong> This proposal uses sample
+              weather for this sample trip.
             </span>
           </p>
         ) : (

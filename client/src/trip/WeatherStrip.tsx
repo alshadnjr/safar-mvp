@@ -15,12 +15,19 @@ export default function WeatherStrip({ trip, onReviewReplan }: WeatherStripProps
   const rain = getRainDay(trip.weather, trip.days)
   const realProposal = realReplanProposal(trip.weather)
   const fetched = formatFetchedAt(trip.weather.fetchedAt, trip.weather.timezone)
+  const isSample = trip.weather.source === 'sample'
 
   return (
     <section className="weather" aria-labelledby="weather-heading">
       <h2 id="weather-heading" className="eyebrow">
         Weather
       </h2>
+
+      {isSample && (
+        <p className="source-tag">
+          <span className="chip">Sample forecast</span> Made-up weather for this sample trip, not a real forecast.
+        </p>
+      )}
 
       {rain ? (
         <div className="band band-warning">
@@ -48,7 +55,9 @@ export default function WeatherStrip({ trip, onReviewReplan }: WeatherStripProps
       )}
 
       <p className="weather-fetched">
-        Open-Meteo forecast fetched {fetched} ({trip.weather.timezone.replace('Europe/', '')} time).
+        {isSample
+          ? `Sample forecast: made-up weather, not a real Open-Meteo forecast. Times shown in ${trip.weather.timezone.replace('Europe/', '')} time.`
+          : `Open-Meteo forecast fetched ${fetched} (${trip.weather.timezone.replace('Europe/', '')} time).`}
       </p>
 
       {!demoOpen ? (
@@ -62,7 +71,7 @@ export default function WeatherStrip({ trip, onReviewReplan }: WeatherStripProps
             <Flask size={16} aria-hidden="true" /> Demo forecast: sample data, not real weather
           </p>
           <p className="band-body">
-            Switches the weather to a made-up scenario so replanning can be shown when the real forecast is calm.
+            Switches the weather to a made-up scenario so replanning can be shown when the sample forecast is calm.
             Nothing here is a real forecast.
           </p>
           {demoScenarios.map((scenario) => (

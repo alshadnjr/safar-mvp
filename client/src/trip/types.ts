@@ -49,8 +49,10 @@ export interface WeatherDay {
   weatherCode: number
 }
 
+export type ForecastSource = 'open-meteo' | 'sample' | 'demo'
+
 export interface Forecast {
-  source: 'open-meteo'
+  source: Exclude<ForecastSource, 'demo'>
   fetchedAt: string
   timezone: string
   days: WeatherDay[]
@@ -96,14 +98,14 @@ export interface Trip {
 }
 
 export interface ReplanProposal {
-  forecastSource: 'open-meteo' | 'demo'
+  forecastSource: ForecastSource
   scenarioId?: string
   weatherDays: WeatherDay[]
   changes: ReplanChange[]
 }
 
 export interface ReplanHistoryEntry {
-  forecastSource: 'open-meteo' | 'demo'
+  forecastSource: ForecastSource
   scenarioId?: string
   acceptedAt: string
   summary: string[]

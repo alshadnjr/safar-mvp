@@ -141,7 +141,11 @@ export default function TripItinerary() {
     setProposal(null)
     setSelectedDay(next.changes[0]?.day ?? selectedDay)
     const message =
-      next.forecastSource === 'demo' ? 'Replan accepted using a demo forecast.' : 'Replan accepted.'
+      next.forecastSource === 'demo'
+        ? 'Replan accepted using a demo forecast.'
+        : next.forecastSource === 'sample'
+          ? 'Replan accepted using the sample forecast.'
+          : 'Replan accepted.'
     setToast(message)
     setAnnouncement(`${message} You can undo.`)
   }
@@ -225,7 +229,11 @@ export default function TripItinerary() {
                       {history.map((h, i) => (
                         <li key={`${h.acceptedAt}-${i}`}>
                           <span className={`chip ${h.forecastSource === 'demo' ? 'chip-demo' : ''}`}>
-                            {h.forecastSource === 'demo' ? 'Demo forecast: not real weather' : 'Real forecast'}
+                            {h.forecastSource === 'demo'
+                              ? 'Demo forecast: not real weather'
+                              : h.forecastSource === 'sample'
+                                ? 'Sample forecast'
+                                : 'Real forecast'}
                           </span>
                           <span className="history-time">
                             Accepted {formatFetchedAt(h.acceptedAt, trip.weather.timezone)} (

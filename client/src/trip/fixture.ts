@@ -186,7 +186,7 @@ export const demoTrip: Trip = {
     licenceUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
   },
   weather: {
-    source: 'open-meteo',
+    source: 'sample',
     fetchedAt: '2027-03-10T09:10:00Z',
     timezone: 'Europe/Lisbon',
     days: [
@@ -242,14 +242,14 @@ export const demoScenarios: DemoScenario[] = [
   },
 ]
 
-// A real forecast is turned into a proposal only when it shows rain on a day
+// A forecast is turned into a proposal only when it shows rain on a day
 // the plan keeps outdoors. No rain, no proposal.
 export function realReplanProposal(forecast: Trip['weather']): ReplanProposal | null {
   const rainyDay = forecast.days.find(
     (d) => d.date === '2027-03-13' && (d.precipitationMm >= 5 || d.probability >= 60),
   )
   if (!rainyDay) return null
-  return { forecastSource: 'open-meteo', weatherDays: forecast.days, changes: sintraSwap }
+  return { forecastSource: forecast.source, weatherDays: forecast.days, changes: sintraSwap }
 }
 
 export type SliceState = 'ready' | 'loading' | 'error' | 'empty' | 'nophoto' | 'calm'
