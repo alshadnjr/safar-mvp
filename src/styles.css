@@ -469,6 +469,10 @@ body:has(.studio) .top { padding-inline: 20px; }
 .pin-charger:hover { background: var(--ink); }
 .map .maplibregl-popup-content { padding: 10px 14px; border-radius: 4px; box-shadow: none; border: 1px solid var(--line-2); background: var(--panel); color: var(--ink); font: 400 14px/1.4 var(--sans); }
 .map .maplibregl-popup-tip { display: none; }
+/* A charger's name must not hide behind the stops. */
+.map .maplibregl-popup { z-index: 5; }
+.pin-tags { transition: opacity 160ms var(--ease); }
+.map-frame:has(.maplibregl-popup) .pin-tags { opacity: 0; }
 .charger-words { display: grid; gap: 2px; }
 .traveller { pointer-events: none; width: 22px; height: 22px; border-radius: 50%; background: #f6b04b; border: 4px solid var(--ink); }
 .traveller::after { content: ''; position: absolute; inset: -12px; border-radius: 50%; border: 2px solid var(--ink); animation: ping 1.6s ease-out infinite; }
