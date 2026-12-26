@@ -118,7 +118,7 @@ const LODGING = /^(hotel|guest_house|hostel|motel|apartment|resort)$/;
 
 const fromOverpass = async (centre: Point, radius: number, longest = 12_000): Promise<Place[]> => {
   let failure: unknown;
-  for (const [host, usual] of [['overpass-api.de', 12_000], ['overpass.private.coffee', 8000]] as const) {
+  for (const [host, usual] of [['overpass-api.de', 12_000], ['overpass.private.coffee', 6000]] as const) {
     try {
       const body = `data=${encodeURIComponent(overpassQuery(centre, radius))}`;
       const data = overpassSchema.parse(await fetchJson('OpenStreetMap places', `https://${host}/api/interpreter`, { method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeoutMs: Math.min(usual, longest) }));
@@ -174,6 +174,34 @@ const fromGeoapify = async (centre: Point, key: string): Promise<Place[]> => {
   });
 };
 
+const photonSchema = z.object({
+  features: z.array(z.object({
+    geometry: z.object({ coordinates: z.tuple([z.number(), z.number()]) }),
+    properties: z.object({ osm_type: z.string(), osm_id: z.number(), osm_key: z.string(), osm_value: z.string(), name: z.string().optional(), street: z.string().optional(), city: z.string().optional() }),
+  })),
+});
+/** Photon serves the same OpenStreetMap data from other machines, without a key. It keeps SAFAR planning when Overpass is down. */
+const nearbyOnPhoton = async ({ lat, lon }: Point, km: number, tags: string[]) => {
+  const url = `https://photon.komoot.io/reverse?lang=en&limit=50&radius=${km}&lat=${lat}&lon=${lon}${tags.map((t) => `&osm_tag=${t}`).join('')}`;
+  return photonSchema.parse(await fetchJson('Photon', url, { timeoutMs: 7000 })).features.map(({ geometry, properties: p }) => ({
+    ...p, id: `osm:${p.osm_type === 'N' ? 'node' : p.osm_type === 'W' ? 'way' : 'relation'}/${p.osm_id}`, lat: geometry.coordinates[1], lon: geometry.coordinates[0],
+  }));
+};
+const fromPhoton = async (centre: Point): Promise<Place[]> => {
+  const groups = await Promise.allSettled([
+    nearbyOnPhoton(centre, 15, ['tourism:museum', 'tourism:gallery', 'tourism:zoo', 'tourism:theme_park', 'tourism:viewpoint', 'tourism:attraction', 'historic', 'waterway:waterfall']),
+    nearbyOnPhoton(centre, 12, ['leisure:park', 'leisure:garden', 'leisure:nature_reserve', 'natural:beach', 'natural:peak', 'amenity:marketplace']),
+    nearbyOnPhoton(centre, 6, ['amenity:restaurant', 'amenity:cafe']),
+  ]);
+  const failed = groups.find((g) => g.status === 'rejected');
+  if (failed && groups.every((g) => g.status === 'rejected')) throw failed.reason;
+  return groups.flatMap((g) => (g.status === 'fulfilled' ? g.value : [])).flatMap((p): Place[] => {
+    const kind = classify({ [p.osm_key]: p.osm_value });
+    if (!kind || !p.name) return [];
+    return [{ id: p.id, name: p.name.slice(0, 160), ...kind, address: [p.street, p.city].filter(Boolean).join(', ').slice(0, 300) || undefined, lat: p.lat, lon: p.lon, weight: kind.category === 'Park' ? -2 : 0 }];
+  });
+};
+
 const wikipediaSchema = z.object({
   query: z.object({
     pages: z.array(z.object({
@@ -222,28 +250,27 @@ const fromWikipedia = async (centre: Point): Promise<Place[]> => {
 
 /**
  * Real mapped places or an error. There is no invented fallback list.
- * Three sources are asked at once, because each misses sights the others have: Geoapify returned Puri without
+ * Several sources are asked at once, because each misses sights the others have: Geoapify returned Puri without
  * the Jagannath Temple, and the public OpenStreetMap server stops answering when it is busy.
  */
 export const findPlaces = (centre: Point): Promise<PlacesResponse> =>
   cache(`${centre.lat.toFixed(2)},${centre.lon.toFixed(2)}`, async () => {
     const key = process.env.GEOAPIFY_API_KEY?.trim();
-    const [map, geo, wiki] = await Promise.allSettled([fromOverpass(centre, RADIUS, key ? 9000 : 12_000), key ? fromGeoapify(centre, key) : Promise.resolve([]), fromWikipedia(centre)]);
-    if (geo.status === 'rejected') console.warn('Geoapify failed, using OpenStreetMap:', geo.reason instanceof Error ? geo.reason.name : 'unknown');
+    const [map, geo, wiki] = await Promise.allSettled([fromOverpass(centre, RADIUS, key ? 9000 : 12_000), key ? fromGeoapify(centre, key).catch(() => fromPhoton(centre)) : fromPhoton(centre), fromWikipedia(centre)]);
     const mapped = map.status === 'fulfilled' ? map.value : [];
     const extra = geo.status === 'fulfilled' ? geo.value : [];
     const famous = wiki.status === 'fulfilled' ? wiki.value : [];
     // A handful of famous sights with nowhere to eat is not a plan, so the maps have to answer.
     if (mapped.length + extra.length === 0 && map.status === 'rejected') throw map.reason;
     let places = tidy([...mapped, ...extra, ...famous], centre);
-    if (places.filter((p) => p.kind !== 'food').length < SPARSE) {
+    if (map.status === 'fulfilled' && places.filter((p) => p.kind !== 'food').length < SPARSE) {
       // Hill districts spread their sights out. A failed second look is no reason to lose the first.
       const wider = await fromOverpass(centre, WIDE_RADIUS, 4000).catch(() => []);
       if (wider.length) places = tidy([...places, ...wider], centre, WIDE_RADIUS);
     }
     // Thrown so an empty answer is never cached for a day.
     if (places.length === 0) throw new UpstreamError('OpenStreetMap places', 404, 'No mapped places found here');
-    return { places, source: extra.length ? 'geoapify' : 'openstreetmap', ...(map.status === 'rejected' ? { partial: true } : {}) };
+    return { places, source: extra.some((p) => p.id.startsWith('geo:')) ? 'geoapify' : 'openstreetmap', ...(map.status === 'rejected' ? { partial: true } : {}) };
   }, (found) => !found.partial);
 
 const chargers = createCache<Charger[]>(24 * 3600_000);
@@ -256,7 +283,7 @@ const chargersFromTomTom = async (centre: Point, key: string): Promise<Charger[]
 };
 const chargersFromMap = async (centre: Point): Promise<Charger[]> => {
   const query = `[out:json][timeout:15];nwr(around:20000,${centre.lat},${centre.lon})[amenity=charging_station];out center tags 100;`;
-  const data = overpassSchema.parse(await fetchJson('OpenStreetMap places', 'https://overpass-api.de/api/interpreter', { method: 'POST', body: `data=${encodeURIComponent(query)}`, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeoutMs: 15_000 }));
+  const data = overpassSchema.parse(await fetchJson('OpenStreetMap places', 'https://overpass-api.de/api/interpreter', { method: 'POST', body: `data=${encodeURIComponent(query)}`, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeoutMs: 9000 }));
   return data.elements.flatMap((el): Charger[] => {
     const lat = el.lat ?? el.center?.lat;
     const lon = el.lon ?? el.center?.lon;
@@ -270,7 +297,7 @@ export const findChargers = (centre: Point): Promise<Charger[]> => {
   let whole = true;
   return chargers(`${centre.lat.toFixed(2)},${centre.lon.toFixed(2)}`, async () => {
     const key = process.env.TOMTOM_API_KEY?.trim();
-    const answers = await Promise.allSettled([...(key ? [chargersFromTomTom(centre, key)] : []), chargersFromMap(centre)]);
+    const answers = await Promise.allSettled([...(key ? [chargersFromTomTom(centre, key)] : []), chargersFromMap(centre).catch(async () => (await nearbyOnPhoton(centre, 20, ['amenity:charging_station'])).map((p) => ({ id: p.id.replace('osm:', ''), name: (p.name ?? 'Charging point').slice(0, 160), lat: p.lat, lon: p.lon })))]);
     const found = answers.flatMap((a) => (a.status === 'fulfilled' ? a.value : []));
     const failed = answers.find((a) => a.status === 'rejected');
     whole = !failed;

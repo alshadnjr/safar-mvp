@@ -70,6 +70,12 @@ export const startStub = (port = 0): Promise<{ url: string; state: StubState; cl
     }
     if (host === 'nominatim.openstreetmap.org') return json([]);
     if (host.startsWith('overpass')) return json({ elements: ELEMENTS });
+    if (host === 'photon.komoot.io') {
+      const tags = url.searchParams.getAll('osm_tag');
+      const feature = (osm_id: number, osm_key: string, osm_value: string, name: string, lat: number, lon: number) => ({ geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { osm_type: 'N', osm_id, osm_key, osm_value, name, city: 'Mysuru' } });
+      if (state.down.has('overpass-api.de')) return json({ features: tags.includes('amenity:restaurant') ? [feature(91, 'amenity', 'restaurant', 'Photon Tiffin', 12.306, 76.655)] : tags.includes('amenity:charging_station') ? [feature(92, 'amenity', 'charging_station', 'Photon Charger', 12.31, 76.65)] : tags.includes('leisure:park') ? [feature(93, 'leisure', 'garden', 'Photon Garden', 12.3, 76.65)] : [] });
+      return json({ features: [] });
+    }
     if (host === 'api.open-meteo.com') return json(hourly(url.searchParams.get('start_date') ?? '', url.searchParams.get('end_date') ?? '', state.wetHours));
     if (host === 'www.wikidata.org') return json(url.searchParams.get('entity') === 'Q1' ? { claims: { P18: [{ mainsnak: { datavalue: { value: 'Mysore Palace chosen.jpg' } } }] } } : { claims: {} });
     if (host === 'en.wikipedia.org') {

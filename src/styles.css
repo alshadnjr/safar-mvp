@@ -686,8 +686,8 @@ dialog::backdrop { background: rgb(12 18 24 / 0.55); }
   .chip, .button.small { min-height: 44px; }
   .trip { padding-bottom: 120px; }
   .trip-head { gap: 0 16px; }
-  .trip-head .cover { height: 0; }
-  .trip.open .trip-head .cover { height: 210px; }
+  .trip-head .cover { height: 0; visibility: hidden; }
+  .trip.open .trip-head .cover { height: 210px; visibility: visible; }
   .trip-title { padding: 16px 20px 0; margin-top: 0; }
   .trip.open .trip-title { margin-top: -44px; }
   .facts { width: 100%; gap: 24px; order: 3; padding-top: 12px; }

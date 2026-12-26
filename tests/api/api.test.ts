@@ -75,8 +75,20 @@ describe('places', () => {
     stub.state.down.add('overpass-api.de');
     await request(app).get('/api/places?lat=12.2979&lon=76.6393').expect(200);
   });
-  it('says so when places are unavailable, and does not cache the failure', async () => {
+  it('keeps planning and finding chargers when both OpenStreetMap servers are down', async () => {
     stub.state.down.add('overpass-api.de').add('overpass.private.coffee');
+    const places = await request(app).get('/api/places?lat=12.2979&lon=76.6393').expect(200);
+    const names = (places.body as PlacesResponse).places.map((p) => p.name);
+    expect(names).toEqual(expect.arrayContaining(['Mysore Palace', 'Photon Garden', 'Photon Tiffin']));
+    expect(places.body.partial).toBe(true);
+    const { trip, caution } = (await request(app).post('/api/plan').send(plan).expect(200)).body as PlanResponse;
+    expect(trip.days.every((d) => d.stops.length > 0)).toBe(true);
+    expect(caution).toContain('did not answer');
+    const found = await request(app).get('/api/chargers?lat=12.2979&lon=76.6393').expect(200);
+    expect(found.body.chargers).toMatchObject([{ id: 'node/92', name: 'Photon Charger' }]);
+  });
+  it('says so when places are unavailable, and does not cache the failure', async () => {
+    stub.state.down.add('overpass-api.de').add('overpass.private.coffee').add('photon.komoot.io');
     const res = await request(app).get('/api/places?lat=12.2979&lon=76.6393').expect(502);
     expect(res.body.error.code).toBe('upstream');
     expect(res.headers['cache-control']).toBe('no-store');
