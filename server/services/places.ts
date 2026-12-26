@@ -64,15 +64,19 @@ export const classify = (tags: Record<string, string>): Class | undefined => RUL
 const safeUrl = (value: string | undefined): string | undefined => (value && /^https?:\/\//i.test(value) && value.length < 300 ? value : undefined);
 
 /** Tagged as sights, but the name alone tells a visitor nothing. */
-const NAMELESS = /^(lake|sunrise|sunset|sun ?set point|sun ?rise point|view ?point|park|garden|temple|beach|waterfall|fish market|market|play ?ground|children'?s? park|\d+)$/i;
+const NAMELESS = /^(lake|sunrise|sunset|sun ?set point|sun ?rise point|view ?point|park|garden|temple|beach|waterfall|fish market|market|play ?ground|children'?s? park|\d+)$|\bopen ?space\b/i;
 const plain = (name: string): string => name.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '');
+/** One temple is often mapped twice: "Bucesvara Temple" and "Bucheshwara Mandir". Same letters once the spelling habits are gone. */
+export const sounds = (name: string): string =>
+  plain(name.replace(/\b(the|sh?ri|sh?ree|temple|mandira?|kovil|masjid|mosque|church)\b/gi, '')).replace(/h/g, '').replace(/w/g, 'v').replace(/(.)\1+/g, '$1') || plain(name);
 
 /** The same item, or the same name close by, is one place mapped twice. A park's middle can lie far outside the search, so those go. */
 const tidy = (places: Place[], centre: Point, radius = RADIUS): Place[] => {
   const kept: Place[] = [];
+  const towns = INDIA.filter(([, , lat, lon]) => kmBetween(centre, { lat, lon }) < 15).flatMap(([names]) => names.map(plain));
   const near = (p: Place): number => Math.max(0, 3 - kmBetween(centre, p) / 5);
-  for (const place of places.filter((p) => !NAMELESS.test(p.name.trim()) && kmBetween(centre, p) <= (radius / 1000) * 1.2).sort((a, b) => b.weight + near(b) - (a.weight + near(a)))) {
-    const same = kept.find((k) => (k.wikidata !== undefined && k.wikidata === place.wikidata) || (plain(k.name) === plain(place.name) && kmBetween(k, place) < 0.4));
+  for (const place of places.filter((p) => !NAMELESS.test(p.name.trim()) && !towns.includes(plain(p.name)) && kmBetween(centre, p) <= (radius / 1000) * 1.2).sort((a, b) => b.weight + near(b) - (a.weight + near(a)))) {
+    const same = kept.find((k) => (k.wikidata !== undefined && k.wikidata === place.wikidata) || ((k.kind === 'food') === (place.kind === 'food') && sounds(k.name) === sounds(place.name) && kmBetween(k, place) < 0.4));
     if (same) {
       // One source knows the hours, another the article. Keep both facts.
       same.hours ??= place.hours;
@@ -166,7 +170,7 @@ const fromGeoapify = async (centre: Point, key: string): Promise<Place[]> => {
   return results.flat().flatMap(({ properties: p }): Place[] => {
     const kind = GEOAPIFY.find(([prefix]) => p.categories.some((x) => x.startsWith(prefix)))?.[1];
     if (!kind || !p.name) return [];
-    return [{ id: `geo:${p.place_id}`.slice(0, 120), name: p.name.slice(0, 160), ...kind, address: p.formatted?.slice(0, 300), hours: p.opening_hours?.slice(0, 200), website: safeUrl(p.website), wikidata: itemId(p.wiki_and_media?.wikidata), lat: p.lat, lon: p.lon, weight: (p.wiki_and_media?.wikidata ? 4 : 0) + (p.website ? 1 : 0) }];
+    return [{ id: `geo:${p.place_id}`.slice(0, 120), name: p.name.slice(0, 160), ...kind, address: p.formatted?.slice(0, 300), hours: p.opening_hours?.slice(0, 200), website: safeUrl(p.website), wikidata: itemId(p.wiki_and_media?.wikidata), lat: p.lat, lon: p.lon, weight: (p.wiki_and_media?.wikidata ? 4 : 0) + (p.website ? 1 : 0) + (/park/i.test(kind.category) && !p.wiki_and_media?.wikidata ? -2 : 0) }];
   });
 };
 
@@ -262,14 +266,18 @@ const chargersFromMap = async (centre: Point): Promise<Charger[]> => {
 };
 
 /** Charging points from both maps, since neither knows them all. Neither says whether a plug is free, so we do not. */
-export const findChargers = (centre: Point): Promise<Charger[]> =>
-  chargers(`${centre.lat.toFixed(2)},${centre.lon.toFixed(2)}`, async () => {
+export const findChargers = (centre: Point): Promise<Charger[]> => {
+  let whole = true;
+  return chargers(`${centre.lat.toFixed(2)},${centre.lon.toFixed(2)}`, async () => {
     const key = process.env.TOMTOM_API_KEY?.trim();
     const answers = await Promise.allSettled([...(key ? [chargersFromTomTom(centre, key)] : []), chargersFromMap(centre)]);
     const found = answers.flatMap((a) => (a.status === 'fulfilled' ? a.value : []));
     const failed = answers.find((a) => a.status === 'rejected');
-    if (found.length === 0 && failed) throw failed.reason;
+    whole = !failed;
+    // One source saying "none here" is an answer. No source answering is not.
+    if (answers.every((a) => a.status === 'rejected') && failed) throw failed.reason;
     const kept: Charger[] = [];
     for (const c of found) if (!kept.some((k) => kmBetween(k, c) < 0.06)) kept.push(c);
     return kept.sort((a, b) => kmBetween(centre, a) - kmBetween(centre, b)).slice(0, 120);
-  });
+  }, () => whole);
+};

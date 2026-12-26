@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { sounds } from '../../server/services/places';
 import { planCaution, planFromPlaces } from '../../shared/planner';
 import type { Place, PlanRequest } from '../../shared/types';
 
@@ -20,5 +21,19 @@ describe('planning a small town', () => {
   });
   it('says when a map service did not answer', () => {
     expect(planCaution([], 'Puri', 'steady', true)).toContain('did not answer');
+  });
+  it('mixes kinds of sights when they are equally good', () => {
+    const churches = Array.from({ length: 9 }, (_, i) => ({ ...place(`church ${i}`, 'sight', 4), category: 'Church' }));
+    const days = planFromPlaces(request, [...churches, { ...place('museum', 'sight', 3.5), category: 'Museum' }]);
+    expect(days.flatMap((d) => d.stops.map((s) => s.title))).toContain('museum');
+  });
+});
+
+describe('one place under two spellings', () => {
+  it('matches spelling variants and keeps real neighbours apart', () => {
+    expect(sounds('Bucesvara Temple')).toBe(sounds('Bucheshwara Temple'));
+    expect(sounds('Kalaram Mandir')).toBe(sounds('Sri Kalaram Temple'));
+    expect(sounds('Vimala Temple')).not.toBe(sounds('Jagannath Temple'));
+    expect(sounds('Temple')).not.toBe('');
   });
 });

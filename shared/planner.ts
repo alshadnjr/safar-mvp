@@ -52,6 +52,9 @@ export const planFromPlaces = (request: PlanRequest, places: Place[]): Day[] => 
   const totalSlots = slots.length * request.days;
   const perStop = (request.budget * ACTIVITY_SHARE) / Math.max(1, totalSlots);
 
+  // The fifth church of a trip is worth less than the first museum.
+  const seen = new Map<string, number>();
+  const worth = (p: Place): number => score(p, request.interests) - (p.kind === 'food' ? 0 : 0.8 * (seen.get(p.category) ?? 0));
   const sightSlots = slots.filter((s) => !s.food).length;
 
   return Array.from({ length: request.days }, (_, index) => {
@@ -60,7 +63,7 @@ export const planFromPlaces = (request: PlanRequest, places: Place[]): Day[] => 
     const anchor = sights[0] ?? food[0];
     const date = addDays(request.startDate, index);
     const near = (list: Place[], slot: { start: string; minutes: number }): Place | undefined =>
-      anchor && list.filter((p) => !hoursProblem(slot, p.hours, date)).slice(0, 30).sort((a, b) => kmBetween(anchor, a) - score(a, request.interests) * 0.6 - (kmBetween(anchor, b) - score(b, request.interests) * 0.6))[0];
+      anchor && list.filter((p) => !hoursProblem(slot, p.hours, date)).slice(0, 30).sort((a, b) => kmBetween(anchor, a) - worth(a) - (kmBetween(anchor, b) - worth(b)))[0];
     const stops: Stop[] = [];
     for (const slot of slots) {
       if (!slot.food && left === 0) continue;
@@ -69,6 +72,7 @@ export const planFromPlaces = (request: PlanRequest, places: Place[]): Day[] => 
       if (slot.food) food = food.filter((p) => p.id !== pick.id);
       else {
         sights = sights.filter((p) => p.id !== pick.id);
+        seen.set(pick.category, (seen.get(pick.category) ?? 0) + 1);
         left -= 1;
       }
       stops.push(stopFromPlace(pick, slot.start, slot.minutes, roundCost(perStop * (slot.food ? 1.4 : 0.8))));
