@@ -30,7 +30,7 @@ export const DayStrip = ({ day, forecast, size = 'full', selected, onSelect, spa
       <div className="strip-rain" aria-hidden="true">
         {hours.map((hour) => {
           const h = forecast?.hours.find((x) => x.hour === hour);
-          return <i key={hour} className={h && isWet(h) ? 'wet' : ''} style={{ transform: `scaleY(${(h?.chance ?? 0) / 100})` }} />;
+          return <i key={hour} title={h ? `${h.chance}% at ${hour}:00` : undefined} className={h && isWet(h) ? 'wet' : ''} style={{ transform: `scaleY(${(h?.chance ?? 0) / 100})` }} />;
         })}
       </div>
       <div className="strip-stops">

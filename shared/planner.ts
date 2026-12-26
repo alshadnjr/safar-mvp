@@ -29,6 +29,7 @@ export const stopFromPlace = (place: Place, start: string, minutes: number, cost
   cost,
   spent: null,
   placeId: place.id,
+  ...(place.wikidata ? { wikidata: place.wikidata } : {}),
   address: place.address,
   hours: place.hours,
   lat: place.lat,

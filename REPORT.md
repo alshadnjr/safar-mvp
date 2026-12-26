@@ -1,4 +1,4 @@
-# Report, 26 December 2026
+# Report, 27 December 2026
 
 SAFAR 2 is a rebuild on the branch `safar-2`. `main` and `feat/ui-redesign` are unchanged.
 
@@ -20,16 +20,21 @@ Found in the working copy of the app (the AI Studio and Antigravity version):
 
 ## Checked
 
-- `npm run check` passed twice in a row: lint, types, 63 unit and API tests, build, 35 browser tests on desktop and phone sizes.
+- `npm run check` passed twice in a row: lint, types, 90 unit and API tests, build, 47 browser tests on desktop and phone sizes. One keyboard test is skipped on phones by design.
+- Every animation was sampled while running and does move: rain over photos, the weather landscape, the hourly weather, the marker on the route. All page changes tried finished their transition.
 - Accessibility scan (axe, WCAG 2.2 A and AA) of 11 screens in both themes. Overlapping map pins are excluded; the list under the map offers the same choice.
 - `vercel build` succeeds and the packaged function starts and answers.
 - Live answers from Open-Meteo (search and forecast), Overpass and OSRM were read by hand on 26 December 2026 and match what the code expects. This caught Goa being filed under Genoa, hotels listed as sights, and two opening-hours bugs. All fixed and covered by tests.
+- The map was drawn live with OpenFreeMap tiles, SAFAR's colours and a real OSRM route, in light 3D and dark. All 16 hand-picked photos load at every size used.
+- The photo rules were run live on about 30 Indian towns and the sights of 5. In the last run, 11 of 12 towns got a picture from their own article. Of the 55 sights checked, 34 had a photo (24 chosen by Wikidata, 10 by search); the other 21 show the view from above.
 
 ## Not verified
 
 - **The whole app running against live services.** The browser tests use a local stand-in, and the live services were checked separately.
 - **Gemini, TomTom and Geoapify with real keys.** Tested only against stand-in answers. The Gemini model names come from Google's documentation.
-- **Map backgrounds.** They could not load in the build environment, so map colours in dark mode are unseen.
+- **The finished screens with the real map inside them.** The map and its route were seen live on their own, and the screens were seen with a plain stand-in map.
+- **Every photo.** Most were judged by title or thumbnail. A dull match is possible, and so is a wrong one for sights found by search.
+- **Speed on older phones.** The scenes limit their detail, but were only run on a desktop machine.
 - **Voice** on a real microphone, and which Indian languages each device can read aloud.
 - **A real Vercel deployment**, including how the public Overpass server treats Vercel's addresses. A Geoapify key avoids that risk.
 - Safari and Firefox. Only Chromium was tested.

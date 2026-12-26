@@ -2,10 +2,11 @@ import express, { type ErrorRequestHandler, type Request, type Response } from '
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { buildTrip, planFromPlaces } from '../shared/planner.js';
-import { planRequestSchema, pointSchema, tripSchema, type ApiError, type PlanResponse } from '../shared/types.js';
+import { planRequestSchema, pointSchema, tripSchema, wikidataId, type ApiError, type PlanResponse } from '../shared/types.js';
 import { aiReady, askAssistant, planWithAi } from './services/ai.js';
 import { searchDestinations } from './services/geocode.js';
 import { findChargers, findPlaces } from './services/places.js';
+import { findPhoto } from './services/photos.js';
 import { getRoute } from './services/route.js';
 import { getForecast } from './services/weather.js';
 import { HttpError, UpstreamError } from './upstream.js';
@@ -47,6 +48,12 @@ export const createApp = () => {
 
   app.get('/api/places', async (req: Request, res: Response) => {
     send(res, await findPlaces(body(pointQuery, req.query)), 86_400);
+  });
+
+  app.get('/api/photo', async (req: Request, res: Response) => {
+    const point = body(pointQuery, req.query);
+    const { name, wikidata, wide } = body(z.object({ name: z.string().trim().min(2).max(160), wikidata: wikidataId.optional(), wide: z.literal('1').optional() }), req.query);
+    send(res, { photo: await findPhoto({ name, point, wikidata, wide: wide === '1' }) }, 604_800);
   });
 
   app.get('/api/chargers', async (req: Request, res: Response) => {

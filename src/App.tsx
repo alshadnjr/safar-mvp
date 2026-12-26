@@ -1,17 +1,18 @@
 import { Command, Moon, Sun } from '@phosphor-icons/react';
-import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { Component, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { lazyPage, warmPages } from './lib/lazyPage';
 import { toggleTheme, useTheme } from './lib/theme';
-import { Landing } from './pages/Landing';
 import { Logo } from './ui/Logo';
 import { Palette } from './ui/Palette';
 import { ToastHost } from './ui/bits';
 
-const NewTrip = lazy(() => import('./pages/NewTrip').then((m) => ({ default: m.NewTrip })));
-const Trips = lazy(() => import('./pages/Trips').then((m) => ({ default: m.Trips })));
-const TripPage = lazy(() => import('./pages/TripPage').then((m) => ({ default: m.TripPage })));
-const Explore = lazy(() => import('./pages/Explore').then((m) => ({ default: m.Explore })));
-const Shared = lazy(() => import('./pages/Shared').then((m) => ({ default: m.Shared })));
+const Landing = lazyPage(() => import('./pages/Landing').then((m) => ({ default: m.Landing })));
+const NewTrip = lazyPage(() => import('./pages/NewTrip').then((m) => ({ default: m.NewTrip })));
+const Trips = lazyPage(() => import('./pages/Trips').then((m) => ({ default: m.Trips })));
+const TripPage = lazyPage(() => import('./pages/TripPage').then((m) => ({ default: m.TripPage })));
+const Explore = lazyPage(() => import('./pages/Explore').then((m) => ({ default: m.Explore })));
+const Shared = lazyPage(() => import('./pages/Shared').then((m) => ({ default: m.Shared })));
 
 class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
@@ -30,6 +31,7 @@ export const App = () => {
   const { pathname } = useLocation();
   const [palette, setPalette] = useState(false);
 
+  useEffect(warmPages, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -48,14 +50,14 @@ export const App = () => {
     <>
       <a className="skip" href="#main">Skip to content</a>
       <header className="top">
-        <Link to="/" aria-label="SAFAR home"><Logo /></Link>
+        <Link to="/" aria-label="SAFAR home" viewTransition><Logo /></Link>
         <nav aria-label="Main">
-          <NavLink to="/trips">Trips</NavLink>
-          <NavLink to="/explore">Explore</NavLink>
+          <NavLink to="/trips" viewTransition>Trips</NavLink>
+          <NavLink to="/explore" viewTransition>Explore</NavLink>
         </nav>
         <button type="button" className="icon wide-only" onClick={() => setPalette(true)} aria-label="Open command menu" title="Command menu (Ctrl or Cmd + K)"><Command /></button>
         <button type="button" className="icon" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'}>{theme === 'dark' ? <Sun /> : <Moon />}</button>
-        {pathname !== '/new' && <Link className="button small" to="/new">Plan a trip</Link>}
+        {pathname !== '/new' && <Link className="button small" to="/new" viewTransition>Plan a trip</Link>}
       </header>
       <Boundary key={pathname.split('/').slice(0, 3).join('/')}>
         <Suspense fallback={<main id="main" className="page" aria-busy="true"><p className="hint">Loading</p></main>}>

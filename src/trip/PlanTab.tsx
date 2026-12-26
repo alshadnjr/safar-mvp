@@ -7,24 +7,32 @@ import { endOf, formatDate, formatMinutes, formatMoney, sortStops, toMinutes } f
 import type { Stop } from '../../shared/types';
 import { useRoute } from '../lib/api';
 import { mapDay } from '../lib/edits';
+import { calm } from '../lib/motion';
 import { changeTrip } from '../lib/store';
-import { DayStrip } from '../ui/DayStrip';
-import { KIND_ICON, Problem, SETTING_NAME } from '../ui/bits';
+import { DayScene } from '../scene/DayScene';
+import { DayStrip, spanOf } from '../ui/DayStrip';
+import { PhotoCredits, PlacePhoto } from '../ui/Photo';
+import { Problem, SETTING_NAME } from '../ui/bits';
 import { DayPicker, type TabProps } from './shared';
 import { AddStop, StopEditor } from './StopDialogs';
 
 const TripMap = lazy(() => import('./TripMap').then((m) => ({ default: m.TripMap })));
 
-export const PlanTab = (props: TabProps) => {
-  const { trip, dayIndex, forecast, forecastQuery, places, placesQuery } = props;
+export const PlanTab = (props: TabProps & { selected: string | undefined; setSelected: (id: string | undefined) => void; withMap: boolean }) => {
+  const { selected, setSelected, withMap, trip, dayIndex, forecast, forecastQuery, places, placesQuery } = props;
   const day = trip.days[dayIndex] as (typeof trip.days)[number];
   const stops = useMemo(() => sortStops(day.stops), [day.stops]);
   const today = forecast.find((f) => f.date === day.date);
   const risky = atRisk(day, today);
-  const [selected, setSelected] = useState<string>();
+  const wet = useMemo(() => new Set(atRisk(day, today).map((s) => s.id)), [day, today]);
+  const span = useMemo(() => spanOf([day]), [day]);
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  const pinned = stops.filter(hasPoint);
+  const pinned = useMemo(() => stops.filter(hasPoint), [stops]);
+  const show = (id: string): void => {
+    setSelected(id);
+    document.querySelector(`[data-stop="${id}"]`)?.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+  };
   const route = useRoute(pinned);
   const editStop = stops.find((s) => s.id === editing);
 
@@ -39,7 +47,7 @@ export const PlanTab = (props: TabProps) => {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [stops, selected]);
+  }, [stops, selected, setSelected]);
 
   const proposals = useMemo(() => proposeChanges(day, today, places, usedPlaces(trip)), [day, today, places, trip]);
   const open = proposals.filter((p) => p.type !== 'none');
@@ -59,14 +67,17 @@ export const PlanTab = (props: TabProps) => {
     return { leg, gap, tight: gap < leg.minutes };
   };
   return (
-    <div className="plan">
+    <div className={withMap ? 'plan' : 'plan alone'}>
       <DayPicker {...props} />
       <section className="day" aria-labelledby="day-title">
         <header className="day-head">
           <h2 id="day-title">Day {dayIndex + 1}, {formatDate(day.date, { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
           <p>{today ? `Up to ${Math.round(Math.max(...today.hours.map((h) => h.temp)))}\u00b0C. ` : ''}{formatMoney(stops.reduce((n, s) => n + (s.spent ?? s.cost), 0))} for {stops.length} {stops.length === 1 ? 'stop' : 'stops'}</p>
         </header>
-        <DayStrip day={day} forecast={today} selected={selected} onSelect={(id) => { setSelected(id); document.querySelector(`[data-stop="${id}"]`)?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }} />
+        <div className="day-visual">
+          <DayScene day={day} forecast={today} span={span} selected={selected} onSelect={show} labels={false} />
+          <DayStrip day={day} forecast={today} span={span} selected={selected} onSelect={show} />
+        </div>
         {forecastQuery.error && <Problem retry={forecastQuery.retry}>Rain is not being checked. {forecastQuery.error.message}</Problem>}
         {!today && forecastQuery.data && <p className="hint">No forecast for this day yet. Rain is checked once it is about two weeks away.</p>}
 
@@ -92,15 +103,14 @@ export const PlanTab = (props: TabProps) => {
         {stops.length === 0 && <div className="empty"><p>Nothing planned for this day.</p></div>}
         <ol className="stops">
           {stops.map((s, i) => {
-            const Icon = KIND_ICON[s.kind];
             const risk = riskFor(s, today);
             const shut = hoursProblem(s, s.hours, day.date);
             const travel = legAfter(s, stops[i + 1]);
             return (
-              <li key={s.id} data-stop={s.id} className={selected === s.id ? 'on' : ''}>
+              <li key={s.id} data-stop={s.id} style={{ viewTransitionName: `stop-${s.id}` }} className={selected === s.id ? 'on' : ''}>
                 <button type="button" className="stop-main" onClick={() => { setSelected(s.id); setEditing(s.id); }} onFocus={() => setSelected(s.id)}>
                   <time className="mono">{s.start}</time>
-                  <Icon aria-hidden="true" />
+                  <PlacePhoto key={s.title} subject={{ ...s, name: s.title }} small credit={false} />
                   <span className="stop-text">
                     <b>{s.title}</b>
                     <span>{formatMinutes(s.minutes)}, {SETTING_NAME[s.setting].toLowerCase()}</span>
@@ -117,11 +127,12 @@ export const PlanTab = (props: TabProps) => {
           })}
         </ol>
         <button type="button" className="button quiet" onClick={() => setAdding(true)}><Plus aria-hidden="true" /> Add a stop</button>
+        <PhotoCredits subjects={stops.map((s) => ({ ...s, name: s.title }))} />
         {route.data && pinned.length > 1 && <p className="hint">{route.data.traffic ? 'Travel times include live traffic from TomTom.' : route.data.source === 'osrm' ? 'Driving times from OSRM, without traffic.' : 'The route service is down. Travel times are straight-line estimates.'}</p>}
       </section>
-      <aside className="side-map" aria-label="Map of this day">
-        <Suspense fallback={<div className="map" />}><TripMap stops={pinned} order={stops} route={route.data} centre={trip.destination} selected={selected} onSelect={setSelected} compact /></Suspense>
-      </aside>
+      {withMap && <aside className="side-map" aria-label="Map of this day">
+        <Suspense fallback={<div className="map" />}><TripMap stops={pinned} order={stops} route={route.data} centre={trip.destination} selected={selected} wet={wet} onSelect={setSelected} compact /></Suspense>
+      </aside>}
       {editStop && <StopEditor key={editStop.id} trip={trip} dayIndex={dayIndex} stop={editStop} onClose={() => setEditing(null)} />}
       {adding && <AddStop {...props} onClose={() => setAdding(false)} />}
     </div>

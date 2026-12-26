@@ -12,6 +12,9 @@ const lon = z.number().min(-180).max(180);
 
 export const pointSchema = z.object({ lat, lon });
 
+/** The Wikidata item for a place, which leads to its photo. */
+export const wikidataId = z.string().regex(/^Q\d{1,12}$/);
+
 export const placeSchema = z.object({
   id: z.string().max(120),
   name: z.string().min(1).max(160),
@@ -24,6 +27,7 @@ export const placeSchema = z.object({
   website: z.string().max(300).optional(),
   lat,
   lon,
+  wikidata: wikidataId.optional(),
   /** How well documented the place is, 0 and up. Used for ranking only. */
   weight: z.number(),
 });
@@ -41,6 +45,7 @@ export const stopSchema = z.object({
   /** What was actually paid. Null until logged; zero is a real value. */
   spent: z.number().min(0).max(10_000_000).nullable().default(null),
   placeId: z.string().max(120).optional(),
+  wikidata: wikidataId.optional(),
   address: z.string().max(300).optional(),
   hours: z.string().max(200).optional(),
   lat: lat.optional(),
@@ -101,6 +106,8 @@ export interface HourForecast {
   mm: number;
   temp: number;
   thunder: boolean;
+  /** Share of the sky covered, 0 to 100. */
+  cloud: number;
 }
 export interface DayForecast {
   date: string;
@@ -145,6 +152,14 @@ export interface AssistantResponse {
 }
 export interface ApiError {
   error: { code: string; message: string };
+}
+export interface Photo {
+  url: string;
+  width: number;
+  height: number;
+  author: string;
+  licence: string;
+  source: string;
 }
 export interface Charger extends Point {
   id: string;

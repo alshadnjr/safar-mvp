@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { tripSchema, type Trip } from '../../shared/types';
+import { glide } from './motion';
 import { toast } from './toast';
 
 const KEY = 'safar.trips.v2';
@@ -49,8 +50,8 @@ export const changeTrip = (id: string, change: (trip: Trip) => Trip, message?: s
   const before = trips.find((t) => t.id === id);
   if (!before) return;
   const after = { ...change(before), updatedAt: new Date().toISOString() };
-  commit(trips.map((t) => (t.id === id ? after : t)));
-  if (message) toast(message, { label: 'Undo', run: () => commit(trips.map((t) => (t.id === id ? before : t))) });
+  glide(() => commit(trips.map((t) => (t.id === id ? after : t))));
+  if (message) toast(message, { label: 'Undo', run: () => glide(() => commit(trips.map((t) => (t.id === id ? before : t)))) });
 };
 
 export const removeTrip = (id: string): void => {

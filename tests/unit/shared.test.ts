@@ -27,13 +27,13 @@ describe('rain risk', () => {
     expect(proposeChanges(day(stop('a', '15:00')), undefined, [])).toEqual([]);
   });
   it('ignores a high chance of almost no rain', () => {
-    const drizzle = { date, hours: [{ hour: 15, chance: 90, mm: 0.1, temp: 20, thunder: false }] };
+    const drizzle = { date, hours: [{ hour: 15, chance: 90, mm: 0.1, temp: 20, thunder: false, cloud: 90 }] };
     expect(riskFor(stop('a', '15:00'), drizzle)).toBeNull();
   });
   it('flags covered stops only in thunder or heavy rain', () => {
     const mixed = stop('a', '15:00', { setting: 'mixed' });
     expect(riskFor(mixed, wet)).toBeNull();
-    expect(riskFor(mixed, { date, hours: [{ hour: 15, chance: 60, mm: 5, temp: 20, thunder: false }] })).not.toBeNull();
+    expect(riskFor(mixed, { date, hours: [{ hour: 15, chance: 60, mm: 5, temp: 20, thunder: false, cloud: 90 }] })).not.toBeNull();
   });
 });
 

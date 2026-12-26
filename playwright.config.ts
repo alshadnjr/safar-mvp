@@ -7,7 +7,7 @@ export default defineConfig({
   workers: 4,
   forbidOnly: Boolean(process.env.CI),
   reporter: 'list',
-  use: { baseURL: `http://localhost:${PORT}`, trace: 'retain-on-failure', timezoneId: 'Asia/Kolkata', locale: 'en-IN' },
+  use: { baseURL: `http://localhost:${PORT}`, trace: 'retain-on-failure', launchOptions: { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }, timezoneId: 'Asia/Kolkata', locale: 'en-IN' },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1360, height: 900 } } },
     { name: 'phone', use: { ...devices['Pixel 7'] } },

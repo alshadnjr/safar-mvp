@@ -31,7 +31,7 @@ export const ELEMENTS = [
 export interface StubState { down: Set<string>; calls: string[]; gemini: string; geminiStatus: number; wetHours: [number, number] }
 
 const hourly = (from: string, to: string, [start, end]: [number, number]) => {
-  const out = { time: [] as string[], temperature_2m: [] as number[], precipitation_probability: [] as number[], precipitation: [] as number[], weather_code: [] as number[] };
+  const out = { time: [] as string[], temperature_2m: [] as number[], precipitation_probability: [] as number[], precipitation: [] as number[], weather_code: [] as number[], cloud_cover: [] as number[] };
   for (let t = Date.parse(`${from}T00:00:00Z`); t <= Date.parse(`${to}T23:00:00Z`); t += 3_600_000) {
     const iso = new Date(t).toISOString();
     const hour = Number(iso.slice(11, 13));
@@ -41,6 +41,7 @@ const hourly = (from: string, to: string, [start, end]: [number, number]) => {
     out.precipitation_probability.push(wet ? 82 : 6);
     out.precipitation.push(wet ? 2.4 : 0);
     out.weather_code.push(wet ? 63 : 1);
+    out.cloud_cover.push(wet ? 96 : 25);
   }
   return { hourly: out };
 };
@@ -69,6 +70,23 @@ export const startStub = (port = 0): Promise<{ url: string; state: StubState; cl
     if (host === 'nominatim.openstreetmap.org') return json([]);
     if (host.startsWith('overpass')) return json({ elements: ELEMENTS });
     if (host === 'api.open-meteo.com') return json(hourly(url.searchParams.get('start_date') ?? '', url.searchParams.get('end_date') ?? '', state.wetHours));
+    if (host === 'www.wikidata.org') return json(url.searchParams.get('entity') === 'Q1' ? { claims: { P18: [{ mainsnak: { datavalue: { value: 'Mysore Palace chosen.jpg' } } }] } } : { claims: {} });
+    if (host === 'en.wikipedia.org') {
+      const title = url.searchParams.get('titles');
+      const at = title === 'Mysuru' ? { lat: 12.3, lon: 76.64 } : title === 'Leh' ? { lat: 47, lon: 11 } : null;
+      return json(at ? { query: { pages: [{ title, pageimage: `${title} skyline.jpg`, coordinates: [at] }] } } : { batchcomplete: true });
+    }
+    if (host === 'commons.wikimedia.org') {
+      // What the live search answers when it is overloaded, seen on 26 December 2026.
+      if (state.down.has('commons-search')) return json({ error: { code: 'cirrussearch-too-busy-error', info: 'Search is currently too busy.' } });
+      const query = url.searchParams.get('gsrsearch') ?? '';
+      const name = /^"([^"]+)"/.exec(query)?.[1] ?? query.split(' filetype')[0] ?? '';
+      if (/folklore/i.test(name) || name === 'Chamundi Hill') return json({ batchcomplete: true });
+      const page = (index: number, title: string, thumbwidth: number, licence?: string) => ({ title: `File:${title}`, index, imageinfo: [{ thumburl: `https://thumb.wikimedia.org/${encodeURIComponent(title)}?utm=1`, thumbwidth, thumbheight: 640, descriptionurl: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(title)}`, extmetadata: { Artist: { value: '<a href="//x" onclick="bad()">Test &amp; Author</a>' }, ...(licence ? { LicenseShortName: { value: licence } } : {}) } }] });
+      const chosen = url.searchParams.get('titles')?.replace('File:', '');
+      if (chosen) return json({ query: { pages: [page(1, chosen, Number(url.searchParams.get('iiurlwidth')), 'CC BY-SA 4.0')] } });
+      return json({ query: { pages: [page(1, `Map of ${name}.jpg`, 960, 'CC0'), page(2, 'Unlicensed.jpg', 960), page(3, `${name} tall.jpg`, 480, 'CC BY 4.0'), page(4, `${name}.jpg`, 960, 'CC BY-SA 4.0')] } });
+    }
     if (host === 'router.project-osrm.org') {
       const points = (rest.at(-1) ?? '').split(';').map((p) => p.split(',').map(Number) as [number, number]);
       return json({ routes: [{ legs: points.slice(1).map((to, i) => ({ distance: 3200, duration: 660, steps: [{ geometry: { coordinates: [points[i], to] } }] })) }] });

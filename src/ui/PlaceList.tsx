@@ -1,12 +1,13 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { kmBetween } from '../../shared/geo';
 import type { Interest, Kind, Place, Point, Setting } from '../../shared/types';
+import { PlacePhoto } from './Photo';
 import { KIND_ICON, KIND_NAME, SETTING_NAME } from './bits';
 
 const FACE: Partial<Record<Interest, string>> = { history: 'History', nature: 'Nature', art: 'Art', faith: 'Faith', crafts: 'Crafts', family: 'Family', views: 'Views' };
 
 /** Faceted list. Each count is what you would get by choosing that filter next. */
-export const PlaceList = ({ places, centre, action }: { places: Place[]; centre: Point; action: (place: Place) => ReactNode }) => {
+export const PlaceList = ({ places, centre, action, cards = false }: { cards?: boolean; places: Place[]; centre: Point; action: (place: Place) => ReactNode }) => {
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<Kind | null>(null);
   const [setting, setSetting] = useState<Setting | null>(null);
@@ -32,12 +33,12 @@ export const PlaceList = ({ places, centre, action }: { places: Place[]; centre:
         <div className="chips" role="group" aria-label="Interest">{(Object.keys(FACE) as Interest[]).map((i) => chip(FACE[i] ?? i, interest === i, count({ interest: i }), () => setInterest(interest === i ? null : i)))}</div>
       </div>
       <p className="count" role="status">{shown.length} of {places.length} places{filtered && <button type="button" className="link" onClick={() => { setQuery(''); setKind(null); setSetting(null); setInterest(null); }}>Clear filters</button>}</p>
-      <ul className="place-list">
+      <ul className={cards ? 'place-cards' : 'place-list'}>
         {shown.slice(0, limit).map((p) => {
           const Icon = KIND_ICON[p.kind];
           return (
             <li key={p.id}>
-              <Icon aria-hidden="true" />
+              {cards ? <PlacePhoto subject={p} /> : <Icon aria-hidden="true" />}
               <div><b>{p.name}</b><span>{p.category}, {SETTING_NAME[p.setting].toLowerCase()}, {kmBetween(centre, p).toFixed(1)} km from centre</span>{p.hours && <span>Listed hours: {p.hours}</span>}{p.website && <a href={p.website} target="_blank" rel="noreferrer">Website</a>}</div>
               {action(p)}
             </li>

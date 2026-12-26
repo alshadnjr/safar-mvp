@@ -1,16 +1,23 @@
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { atRisk, describeRisk, riskFor } from '../../shared/rain';
 import { addDays, formatDate } from '../../shared/time';
+import { DayScene } from '../scene/DayScene';
+import { HourPlayer } from '../scene/HourPlayer';
 import { DayStrip, spanOf } from '../ui/DayStrip';
 import { Problem } from '../ui/bits';
-import type { TabProps } from './shared';
+import { DayPicker, type TabProps } from './shared';
 
 interface Props extends TabProps { rehearsal: { day: number; from: number } | null; setRehearsal: (r: { day: number; from: number } | null) => void }
 
-export const WeatherTab = ({ trip, setDayIndex, forecast, forecastQuery, rehearsal, setRehearsal }: Props) => {
-  const span = spanOf(trip.days);
+export const WeatherTab = ({ trip, dayIndex, setDayIndex, forecast, forecastQuery, rehearsal, setRehearsal }: Props) => {
+  const span = useMemo(() => spanOf(trip.days), [trip.days]);
+  const focus = trip.days[dayIndex];
+  const focusForecast = forecast.find((x) => x.date === focus?.date);
   return (
     <div className="weather">
+      <DayPicker trip={trip} dayIndex={dayIndex} setDayIndex={setDayIndex} forecast={forecast} />
+      {focus && focusForecast && <HourPlayer key={focus.date} day={focus} forecast={focusForecast} />}
       <h2>Rain against your hours</h2>
       <p className="lede">Taller bars mean rain is more likely. Solid bars are hours SAFAR treats as wet: a chance of 55% or more with real rainfall, or thunder.</p>
       {forecastQuery.loading && <p className="hint" role="status">Loading the forecast</p>}
@@ -24,9 +31,9 @@ export const WeatherTab = ({ trip, setDayIndex, forecast, forecastQuery, rehears
         return (
           <section key={d.date} className="weather-day" aria-label={`Day ${i + 1}`}>
             <header><h3>Day {i + 1}, {formatDate(d.date)}</h3><p>{f ? `${low === high ? high : `${low} to ${high}`}\u00b0C, ${f.hours.reduce((n, h) => n + h.mm, 0).toFixed(1)} mm of rain` : forecastQuery.data ? `Forecast opens around ${formatDate(addDays(d.date, -14))}` : ''}</p></header>
-            <DayStrip day={d} forecast={f} span={span} />
+            <div className="day-visual"><DayScene day={d} forecast={f} span={span} labels={false} /><DayStrip day={d} forecast={f} span={span} /></div>
             {risky.length > 0 && <ul className="weather-risk">{risky.map((s) => { const r = riskFor(s, f); return <li key={s.id}><b>{s.title}</b> {r && describeRisk(r)}</li>; })}</ul>}
-            {risky.length > 0 && <Link className="link" to={`/trip/${trip.id}`} onClick={() => setDayIndex(i)}>See the options for day {i + 1}</Link>}
+            {risky.length > 0 && <Link className="link" to={`/trip/${trip.id}`} viewTransition onClick={() => setDayIndex(i)}>See the options for day {i + 1}</Link>}
           </section>
         );
       })}

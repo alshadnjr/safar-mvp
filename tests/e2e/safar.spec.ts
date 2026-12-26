@@ -3,7 +3,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   // Map backgrounds come from the internet; the tests do not depend on them.
-  await page.route(/tile\.openstreetmap|arcgisonline|api\.tomtom\.com\/map/, (r) => r.abort());
+  await page.route(/openfreemap|arcgisonline|api\.tomtom\.com/, (r) => r.abort());
+  await page.route(/thumb\.wikimedia/, (r) => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64"><path fill="#6fa8a3" d="M0 0h96v64H0z"/></svg>' }));
 });
 const openSample = async (page: Page): Promise<void> => {
   await page.goto('/');
@@ -20,14 +21,88 @@ const noOverflow = async (page: Page): Promise<void> => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 };
 
-test('landing demo flags the wet stop and fixes the day', async ({ page }) => {
+test('dragging the rain changes which stop gets wet, by keyboard and pointer', async ({ page }) => {
   await page.goto('/');
-  const demo = page.getByRole('region', { name: /move the rain/i });
-  await expect(demo.getByText('Karanji Lake would get wet.')).toBeVisible();
-  await demo.getByRole('button', { name: 'Fix this day' }).click();
-  await expect(demo.getByText(/Karanji Lake moves to/)).toBeVisible();
-  await demo.getByRole('slider').fill('9');
-  await expect(demo.getByText('Every outdoor stop stays dry.')).toBeVisible();
+  const hero = page.getByRole('region', { name: /move the rain/i });
+  await expect(hero.getByText('Karanji Lake would get wet.')).toBeVisible();
+  await hero.getByRole('button', { name: 'Fix this day' }).click();
+  await expect(hero.getByText(/Karanji Lake moves to/)).toBeVisible();
+  const rain = hero.getByRole('slider', { name: 'Move the rain' });
+  await rain.press('Home');
+  await expect(rain).toHaveAttribute('aria-valuetext', 'Rain from 08:00 to 11:00');
+  await expect(hero.getByText('Every outdoor stop stays dry.')).toBeVisible();
+  const from = await rain.boundingBox();
+  if (!from) throw new Error('No rain to drag');
+  const y = from.y + from.height / 2;
+  await page.mouse.move(from.x + from.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width * 2.5, y, { steps: 8 });
+  await page.mouse.up();
+  await expect(rain).toHaveAttribute('aria-valuetext', 'Rain from 14:00 to 17:00');
+  await expect(hero.getByText('Karanji Lake would get wet.')).toBeVisible();
+});
+
+test('photos carry their credit, and a place without one is shown from above and says so', async ({ page }) => {
+  await page.route(/arcgisonline/, (r) => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="72" height="48"><path fill="#5b6b4a" d="M0 0h72v48H0z"/></svg>' }));
+  await openSample(page);
+  await page.locator('.stops > li').first().locator('.stop-main').click();
+  const dialog = page.getByRole('dialog', { name: 'Edit stop' });
+  await expect(dialog.getByRole('img', { name: /^Mysore Palace, photo by/ })).toBeVisible();
+  await expect(dialog.getByRole('link', { name: /CC BY-SA 4.0/ })).toHaveAttribute('href', /commons\.wikimedia\.org/);
+  await page.keyboard.press('Escape');
+  // Lunch is not a landmark, and nobody has published a photo of the Folklore Museum.
+  await expect(page.locator('.stops > li').nth(2).getByRole('img', { name: 'Lunch near Devaraja Market, seen from above' })).toBeVisible();
+  await page.goto('/explore');
+  await page.getByRole('textbox', { name: 'Filter places by name' }).or(page.getByLabel('Filter places by name')).first().fill('folklore');
+  await expect(page.getByRole('img', { name: 'Folklore Museum, seen from above' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Seen from above, Esri' })).toBeVisible();
+});
+
+test('starts a plan from the landing page, by town or by photo', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('combobox', { name: 'Where are you going?' }).fill('mysu');
+  await page.getByRole('option', { name: /Mysuru/ }).click();
+  await page.getByRole('combobox', { name: 'Days' }).selectOption('5');
+  await page.getByRole('button', { name: 'Plan Mysuru' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'When?' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Days' }).getByRole('status')).toHaveText('5');
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByRole('combobox', { name: 'Destination' })).toHaveValue('Mysuru');
+  await page.goto('/');
+  await expect(page.locator('.towns')).toContainText('rain 14:00 to 18:00');
+  await page.getByRole('button', { name: 'Hampi', exact: true }).click();
+  await expect(page.getByRole('img', { name: /^Hampi, photo by/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Make it rain' }).click();
+  await expect(page.locator('.hero-now')).toContainText('Pretend rain');
+  await page.getByRole('button', { name: 'Plan Hampi' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'When?' })).toBeVisible();
+});
+
+test('the day plays along the route and can be scrubbed', async ({ page }) => {
+  await page.route(/openfreemap/, (r) => r.fulfill({ json: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#dde5e0' } }] } }));
+  await openSample(page);
+  await tab(page, 'Map');
+  await expect(page.locator('.map-stage .pin')).toHaveCount(5);
+  await expect(page.getByText('The map background is not loading', { exact: false })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Play the day' }).click();
+  await expect(page.locator('.traveller')).toBeVisible();
+  await expect(page.locator('.play-text')).toContainText('Driving to', { timeout: 15_000 });
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('slider', { name: 'Time of day' }).fill('930');
+  await expect(page.locator('.play-text')).toContainText('At Karanji Lake');
+  await page.getByRole('button', { name: 'Stop 4: Karanji Lake', exact: false }).click();
+  await expect(page.getByRole('complementary', { name: 'Karanji Lake' })).toContainText('15:00');
+});
+
+test('weather can be stepped through by the hour', async ({ page }) => {
+  await openSample(page);
+  await tab(page, 'Weather');
+  const hour = page.getByRole('slider', { name: 'Hour' });
+  await hour.fill('15');
+  await expect(page.locator('.hour-now')).toContainText('82% chance of rain');
+  await expect(page.locator('.hour-now')).toContainText('At Karanji Lake');
+  await hour.fill('9');
+  await expect(page.locator('.hour-now')).toContainText('6% chance of rain');
 });
 
 test('plans a trip by answering five questions', async ({ page }) => {
@@ -76,7 +151,7 @@ test('swaps to a real indoor place when times cannot be traded', async ({ page }
   await openSample(page);
   await tab(page, 'Budget');
   // Paid stops are fixed, so nothing is left to trade with.
-  for (const name of ['Mysore Palace', 'Railway Museum', 'Jaganmohan Palace gallery']) {
+  for (const name of ['Mysore Palace', 'Rail Museum', 'Jaganmohan Palace']) {
     await page.getByLabel(`Paid for ${name}`).fill('100');
     await page.getByLabel(`Paid for ${name}`).press('Enter');
   }
@@ -129,6 +204,42 @@ test('answers from the trip when AI is off', async ({ page }) => {
   await expect(page.getByRole('log')).toContainText('Chamundi Hill');
 });
 
+test('builds a new trip from one sentence in the chat', async ({ page }) => {
+  await openSample(page);
+  await tab(page, 'Ask');
+  const log = page.getByRole('log');
+  await expect(log.getByRole('region', { name: 'Day 2' })).toContainText('Mysore Zoo');
+  await page.getByRole('textbox', { name: 'Your question' }).fill('Plan 2 days in Mysuru from tomorrow for 4 people under 20k');
+  await page.keyboard.press('Enter');
+  await expect(page).not.toHaveURL(/trip\/sample/);
+  await expect(page.getByText('under \u20b912,000')).toHaveCount(0);
+  await expect(log.getByRole('article', { name: 'You' })).toContainText('for 4 people under 20k');
+  await expect(log.getByRole('article', { name: 'SAFAR' })).toContainText('for 4 within \u20b920,000');
+  await expect(log.getByRole('region', { name: 'Day 1' }).getByRole('listitem')).toHaveCount(5);
+  await page.reload();
+  await expect(log.getByRole('article', { name: 'SAFAR' })).toContainText('Here is a plan for 2 days');
+  await page.goto('/new');
+  await page.getByLabel('Or say it in one sentence').fill('one day in Nowhereville');
+  await page.getByRole('button', { name: 'Plan it' }).click();
+  await expect(page.getByText('No town called Nowhereville was found.', { exact: false })).toBeVisible();
+});
+
+test('pages glide from one to the next', async ({ page }) => {
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    Object.assign(window, { seen });
+    const start = document.startViewTransition.bind(document);
+    document.startViewTransition = ((f: () => void) => { const t = start(f); void t.finished.then(() => seen.push('done')); return t; }) as typeof document.startViewTransition;
+  });
+  await page.goto('/');
+  for (const name of ['Explore', 'Trips']) {
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.waitForTimeout(900);
+  }
+  expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen.length)).toBe(2);
+});
+
 test('AI edits wait for approval', async ({ page }) => {
   await page.route('**/api/health', (r) => r.fulfill({ json: { status: 'ok', ai: true, traffic: false, places: 'openstreetmap' } }));
   await page.route('**/api/assistant', (r) => r.fulfill({ json: { reply: 'मैं इसे हटा सकता हूँ।', edits: [{ op: 'remove', stopId: 's1' }] } }));
@@ -171,7 +282,7 @@ test('exports a calendar file', async ({ page }) => {
 test('map shows pins, route, chargers and says when tiles fail', async ({ page }) => {
   await openSample(page);
   await tab(page, 'Map');
-  await expect(page.locator('.map-tab .pin')).toHaveCount(5);
+  await expect(page.locator('.map-stage .pin')).toHaveCount(5);
   await expect(page.getByText(/of driving/)).toBeVisible();
   await expect(page.getByText('The map background is not loading', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: /EV charging/ }).click();
@@ -196,9 +307,9 @@ test('explore filters with live counts and deletes can be undone', async ({ page
   await openSample(page);
   await page.goto('/explore');
   await page.getByRole('button', { name: /^Indoors/ }).click();
-  await expect(page.locator('.place-list')).not.toContainText('Karanji Lake');
+  await expect(page.locator('.place-cards')).not.toContainText('Karanji Lake');
   await page.getByRole('button', { name: 'Clear filters' }).click();
-  await expect(page.locator('.place-list')).toContainText('Karanji Lake');
+  await expect(page.locator('.place-cards')).toContainText('Karanji Lake');
   await page.goto('/trips');
   await page.getByRole('button', { name: 'Delete Mysuru' }).click();
   await page.getByRole('button', { name: 'Undo' }).click();
@@ -220,6 +331,7 @@ test('keyboard: command menu and j/k', async ({ page, isMobile }) => {
 
 for (const theme of ['light', 'dark'] as const) {
   test(`every screen is accessible and fits, ${theme}`, async ({ page }) => {
+    test.slow();
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
     await openSample(page);
     await rehearse(page, 14);
@@ -227,7 +339,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('.rain-panel')).toBeVisible();
     const scan = async (name: string): Promise<void> => {
       // Map pins can overlap when stops are close. The list under the map offers the same choice.
-      const { violations } = await new AxeBuilder({ page }).exclude('.leaflet-marker-pane').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+      const { violations } = await new AxeBuilder({ page }).exclude('.map .pin').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
       expect(violations.map((v) => `${name}: ${v.id} ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
       await noOverflow(page);
     };

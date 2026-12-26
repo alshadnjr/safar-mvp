@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { isAbout } from '../../server/services/photos.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addDays } from '../../shared/time.js';
 import type { PlacesResponse, PlanResponse, Trip } from '../../shared/types.js';
@@ -76,6 +77,39 @@ describe('places', () => {
     expect(res.body.chargers).toEqual([{ id: 'node/30', name: 'Tata Power', lat: 12.309, lon: 76.65 }]);
   });
   it('rejects impossible coordinates', () => request(app).get('/api/places?lat=300&lon=1').expect(400));
+});
+
+describe('photos', () => {
+  const photo = (name: string) => request(app).get(`/api/photo?lat=12.3&lon=76.65&name=${encodeURIComponent(name)}`).expect(200);
+  it('picks a licensed landscape photo of the named place and cleans the credit', async () => {
+    expect((await photo('Karanji Lake')).body.photo).toEqual({ url: 'https://thumb.wikimedia.org/Karanji%20Lake.jpg', width: 960, height: 640, author: 'Test & Author', licence: 'CC BY-SA 4.0', source: 'https://commons.wikimedia.org/wiki/File:Karanji%20Lake.jpg' });
+  });
+  it('tries the separate words when the exact name finds nothing', async () => {
+    expect((await photo('Chamundi Hill')).body.photo.url).toContain('chamundi%20hill');
+  });
+  it('uses the picture Wikidata chose, and searches when there is none', async () => {
+    const ask = (id: string) => request(app).get(`/api/photo?lat=12.3&lon=76.65&name=Somewhere&wikidata=${id}`);
+    expect((await ask('Q1').expect(200)).body.photo.url).toContain('Mysore%20Palace%20chosen');
+    expect((await ask('Q2').expect(200)).body.photo.url).toContain('Somewhere.jpg');
+    await ask('Q1;DROP').expect(400);
+  });
+  it('takes a town cover from its article only when the coordinates agree', async () => {
+    const cover = (name: string, at: string) => request(app).get(`/api/photo?${at}&name=${name}&wide=1`).expect(200);
+    expect((await cover('Mysuru', 'lat=12.2979&lon=76.6393')).body.photo).toMatchObject({ width: 1920 });
+    expect((await cover('Leh', 'lat=34.15&lon=77.57')).body.photo).toBeNull();
+  });
+  it('knows an article about a town from one that only mentions it', () => {
+    expect(['Manali, Himachal Pradesh', 'Jagannath Temple, Puri', 'Puri (city)', 'Leh\u2013Manali Highway', 'Manali Sanctuary'].map((t, i) => isAbout(t, i === 1 || i === 2 ? 'Puri' : 'Manali'))).toEqual([true, true, true, false, false]);
+  });
+  it('does not remember a busy search as a missing photo', async () => {
+    stub.state.down.add('commons-search');
+    await request(app).get('/api/photo?lat=12.3&lon=76.65&name=Busy%20Place').expect(502);
+    stub.state.down.clear();
+    expect((await photo('Busy Place')).body.photo.url).toContain('Busy%20Place');
+  });
+  it('returns nothing when there is no photo, instead of a stand-in', async () => {
+    expect((await photo('Folklore Museum')).body).toEqual({ photo: null });
+  });
 });
 
 describe('forecast', () => {

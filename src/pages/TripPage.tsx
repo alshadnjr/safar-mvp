@@ -1,6 +1,6 @@
 import { CalendarPlus, ChatCircle, ListBullets, MapTrifold, Printer, ShareNetwork, Umbrella, Wallet } from '@phosphor-icons/react';
-import { useEffect, useMemo, useState } from 'react';
-import { Link, NavLink, useParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, NavLink, useNavigate, useParams } from 'react-router-dom';
 import { summarise } from '../../shared/budget';
 import { toIcs } from '../../shared/ics';
 import { atRisk, rehearsalForecast } from '../../shared/rain';
@@ -8,13 +8,15 @@ import { encodeTrip } from '../../shared/share';
 import { formatDate, formatMoney, localToday } from '../../shared/time';
 import type { DayForecast, Trip } from '../../shared/types';
 import { useForecast, usePlaces } from '../lib/api';
+import { useMedia } from '../lib/media';
 import { useTrip } from '../lib/store';
 import { toast } from '../lib/toast';
 import { AskTab } from '../trip/AskTab';
 import { BudgetTab } from '../trip/BudgetTab';
-import { MapTab } from '../trip/MapTab';
+import { MapStage, MapTab } from '../trip/MapTab';
 import { PlanTab } from '../trip/PlanTab';
 import { WeatherTab } from '../trip/WeatherTab';
+import { Cover } from '../ui/Photo';
 import { Dialog } from '../ui/bits';
 
 const TABS = [['', 'Plan', ListBullets], ['map', 'Map', MapTrifold], ['weather', 'Weather', Umbrella], ['budget', 'Budget', Wallet], ['ask', 'Ask', ChatCircle]] as const;
@@ -46,6 +48,13 @@ const Workspace = ({ trip, tab }: { trip: Trip; tab: string }) => {
   const [dayIndex, setDayIndex] = useState(() => Math.max(0, trip.days.findIndex((d) => d.date === today)));
   const [rehearsal, setRehearsal] = useState<{ day: number; from: number } | null>(null);
   const [sharing, setSharing] = useState(false);
+  const [selected, setSelected] = useState<string>();
+  const [askOpen, setAskOpen] = useState(true);
+  const wide = useMedia('(min-width: 1100px)');
+  const roomy = useMedia('(min-width: 1360px)');
+  const navigate = useNavigate();
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => { panel.current?.scrollTo(0, 0); }, [tab]);
   const forecast = useForecast(trip);
   const places = usePlaces(trip.destination);
   const index = Math.min(dayIndex, trip.days.length - 1);
@@ -71,11 +80,17 @@ const Workspace = ({ trip, tab }: { trip: Trip; tab: string }) => {
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   };
-  const shared = { trip, dayIndex: index, setDayIndex, forecast: days, forecastQuery: forecast, places: places.data?.places ?? [], placesQuery: places };
-  return (
-    <main id="main" className="trip">
+  const shared = { trip, dayIndex: index, setDayIndex: (i: number) => { setDayIndex(i); setSelected(undefined); }, forecast: days, forecastQuery: forecast, places: places.data?.places ?? [], placesQuery: places };
+  const pick = { selected, setSelected };
+  const dense = tab === 'weather' || tab === 'budget';
+  // Plan, map and assistant share the screen when there is room, so a change in one shows in the others.
+  const asking = wide && (tab === 'ask' || (roomy && askOpen && !dense));
+  const closeAsk = (): void => { setAskOpen(false); if (tab === 'ask') void navigate(`/trip/${trip.id}`, { viewTransition: true }); };
+  const page = (
+    <>
       <header className="trip-head">
-        <div>
+        <Cover place={trip.destination} rain={wet ? 0.65 : 0} />
+        <div className="trip-title">
           <h1>{trip.destination.name}</h1>
           <p>{formatDate(first)}{trip.days.length > 1 && ` to ${formatDate(trip.days.at(-1)?.date ?? first)}`}, {trip.people} {trip.people === 1 ? 'person' : 'people'}. {trip.source === 'sample' ? 'Sample trip.' : trip.source === 'ai' ? 'Planned with AI from mapped places.' : 'Planned from map data.'}</p>
         </div>
@@ -90,15 +105,23 @@ const Workspace = ({ trip, tab }: { trip: Trip; tab: string }) => {
         </div>
       </header>
       <nav className="tabs" aria-label="Trip">
-        {TABS.map(([path, name, Icon]) => <NavLink key={path} end to={`/trip/${trip.id}${path && `/${path}`}`}><Icon aria-hidden="true" /><span>{name}</span></NavLink>)}
+        {TABS.map(([path, name, Icon]) => <NavLink key={path} end viewTransition to={`/trip/${trip.id}${path && `/${path}`}`} onClick={() => { if (path === 'ask') setAskOpen(true); }}><Icon aria-hidden="true" /><span>{name}</span></NavLink>)}
       </nav>
       {rehearsal && <p className="rehearsal" role="status"><span>Rain rehearsal on day {rehearsal.day + 1}. This rain is made up, so you can practise. Changes you accept are real and can be undone.</span><button type="button" className="link" onClick={() => setRehearsal(null)}>Stop rehearsal</button></p>}
-      {tab === '' && <PlanTab {...shared} />}
-      {tab === 'map' && <MapTab {...shared} />}
+      {(tab === '' || (wide && tab === 'ask')) && <PlanTab {...shared} {...pick} withMap={!wide} />}
+      {tab === 'map' && <MapTab {...shared} {...pick} withMap={!wide} />}
       {tab === 'weather' && <WeatherTab {...shared} rehearsal={rehearsal} setRehearsal={setRehearsal} />}
       {tab === 'budget' && <BudgetTab trip={trip} />}
-      {tab === 'ask' && <AskTab trip={trip} forecast={days} places={shared.places} />}
+      {tab === 'ask' && !wide && <AskTab trip={trip} forecast={days} places={shared.places} />}
       {sharing && <ShareDialog trip={trip} onClose={() => setSharing(false)} />}
+    </>
+  );
+  if (!wide) return <main id="main" className={`trip${tab === '' ? ' open' : ''}`}>{page}</main>;
+  return (
+    <main id="main" className={`studio${asking ? ' asking' : ''}${dense ? ' dense' : ''}`}>
+      {asking && <section className="studio-ask" aria-label="Assistant"><AskTab trip={trip} forecast={days} places={shared.places} onClose={closeAsk} onPick={(i, id) => { setDayIndex(i); setSelected(id); }} /></section>}
+      <div className="studio-panel trip" ref={panel}>{page}</div>
+      <section className="studio-map" aria-label="Map of the day"><MapStage key={index} {...shared} {...pick} stepper /></section>
     </main>
   );
 };

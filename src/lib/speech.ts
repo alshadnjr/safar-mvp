@@ -53,7 +53,7 @@ export const useDictation = (code: string, onText: (text: string) => void) => {
 };
 
 /** Returns false when the device has no voice for the language, instead of reading it in the wrong one. */
-export const speak = (text: string, code: string): boolean => {
+export const speak = (text: string, code: string, onChange: (speaking: boolean) => void): boolean => {
   if (!('speechSynthesis' in window)) return false;
   speechSynthesis.cancel();
   const voice = speechSynthesis.getVoices().find((v) => v.lang.replace('_', '-').startsWith(code.slice(0, 2)));
@@ -61,6 +61,9 @@ export const speak = (text: string, code: string): boolean => {
   const line = new SpeechSynthesisUtterance(text);
   line.voice = voice;
   line.lang = voice.lang;
+  line.onstart = () => onChange(true);
+  line.onend = () => onChange(false);
+  line.onerror = () => onChange(false);
   speechSynthesis.speak(line);
   return true;
 };

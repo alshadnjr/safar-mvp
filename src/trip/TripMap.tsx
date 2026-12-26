@@ -1,6 +1,15 @@
-import L from 'leaflet';
-import { useEffect, useRef, useState } from 'react';
+import { Map as MapGl, Marker, NavigationControl, setWorkerUrl, type GeoJSONSource, type StyleSpecification } from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Charger, Point, RouteResponse, Stop } from '../../shared/types';
+import { calm } from '../lib/motion';
+import { useTheme } from '../lib/theme';
+import { pathOf, type Coord } from './journey';
+import { PinTags } from './PinTags';
+import { houseStyle } from './mapStyle';
+
+setWorkerUrl(workerUrl);
 
 interface Props {
   stops: (Stop & Point)[];
@@ -8,83 +17,205 @@ interface Props {
   route?: RouteResponse | undefined;
   centre: Point;
   selected?: string | undefined;
+  wet?: Set<string>;
   onSelect: (id: string) => void;
   view?: 'map' | 'satellite';
+  tilted?: boolean;
   traffic?: boolean;
   chargers?: Charger[];
+  traveller?: { at: Coord; leg: number; share: number } | null;
   compact?: boolean;
+  /** Photo tags beside the pins. */
+  tags?: boolean;
 }
-const KEY = import.meta.env.VITE_TOMTOM_MAP_KEY as string | undefined;
-const OSM = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
-const street = (): L.TileLayer => KEY
-  ? L.tileLayer(`https://api.tomtom.com/map/1/tile/basic/main/{z}/{x}/{y}.png?tileSize=512&key=${KEY}`, { maxZoom: 20, tileSize: 512, zoomOffset: -1, attribution: '&copy; TomTom' })
-  : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: OSM });
-const satellite = (): L.TileLayer => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, attribution: 'Imagery &copy; Esri' });
 
-export const TripMap = ({ stops, order, route, centre, selected, onSelect, view = 'map', traffic = false, chargers = [], compact = false }: Props) => {
+const KEY = import.meta.env.VITE_TOMTOM_MAP_KEY as string | undefined;
+const EMPTY: StyleSpecification = { version: 8, sources: {}, layers: [{ id: 'ground', type: 'background', paint: { 'background-color': 'rgba(0,0,0,0)' } }] };
+const SATELLITE: StyleSpecification = {
+  version: 8,
+  sources: { imagery: { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 18, attribution: 'Imagery &copy; Esri' } },
+  layers: [{ id: 'imagery', type: 'raster', source: 'imagery' }],
+};
+const styleUrl = (theme: 'light' | 'dark'): string => `https://tiles.openfreemap.org/styles/${theme === 'dark' ? 'fiord' : 'liberty'}`;
+const token = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const none: Set<string> = new Set();
+
+export const TripMap = ({ stops, order, route, centre, selected, wet = none, onSelect, view = 'map', tilted = false, traffic = false, chargers = [], traveller, compact = false, tags = false }: Props) => {
   const box = useRef<HTMLDivElement>(null);
-  const map = useRef<L.Map | null>(null);
-  const [broken, setBroken] = useState(false);
+  const map = useRef<MapGl | null>(null);
+  const theme = useTheme();
+  const [problem, setProblem] = useState<'' | 'tiles' | 'webgl'>('');
+  /** Goes up each time a style has loaded, because a new style drops the layers we added. */
+  const [ready, setReady] = useState(0);
   const select = useRef(onSelect);
   useEffect(() => { select.current = onSelect; }, [onSelect]);
 
   useEffect(() => {
     if (!box.current) return;
-    const m = L.map(box.current, { scrollWheelZoom: !compact, zoomAnimation: !matchMedia('(prefers-reduced-motion: reduce)').matches });
-    m.setView([centre.lat, centre.lon], 12);
-    m.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
+    let m: MapGl;
+    try {
+      m = new MapGl({ container: box.current, style: EMPTY, center: [centre.lon, centre.lat], zoom: 11.5, cooperativeGestures: compact, attributionControl: { compact: true }, fadeDuration: calm() ? 0 : 200 });
+    } catch {
+      queueMicrotask(() => setProblem('webgl'));
+      return;
+    }
     map.current = m;
-    const watch = new ResizeObserver(() => m.invalidateSize());
-    watch.observe(box.current);
-    return () => { watch.disconnect(); m.remove(); map.current = null; };
+    m.addControl(new NavigationControl({ visualizePitch: true, showCompass: box.current.clientWidth >= 600 }), 'top-right');
+    return () => { map.current = null; m.remove(); };
   }, [centre.lat, centre.lon, compact]);
 
   useEffect(() => {
     const m = map.current;
     if (!m) return;
-    let failed = 0;
-    let fallback: L.TileLayer | undefined;
-    const base = view === 'satellite' ? satellite() : street();
-    base.on('tileload', () => setBroken(false));
-    base.on('tileerror', () => {
-      failed += 1;
-      if (failed !== 3) return;
-      // A bad or restricted TomTom key must not leave a blank map.
-      if (KEY && view === 'map') {
-        base.remove();
-        fallback = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: OSM }).on('tileerror', () => setBroken(true)).addTo(m);
-      } else setBroken(true);
-    });
-    base.addTo(m);
-    const flow = traffic && KEY ? L.tileLayer(`https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${KEY}`, { maxZoom: 20, opacity: 0.8 }).addTo(m) : undefined;
-    return () => { base.remove(); fallback?.remove(); flow?.remove(); };
-  }, [view, traffic, centre.lat, centre.lon, compact]);
+    const stop = new AbortController();
+    const use = (style: StyleSpecification): void => {
+      if (stop.signal.aborted) return;
+      m.once('styledata', () => { if (!stop.signal.aborted) setReady((n) => n + 1); });
+      m.setStyle(style, { diff: false });
+    };
+    if (view === 'satellite') use(SATELLITE);
+    else {
+      fetch(styleUrl(theme), { signal: stop.signal })
+        .then((r) => (r.ok ? (r.json() as Promise<StyleSpecification>) : Promise.reject(new Error('style'))))
+        .then((style) => { setProblem(''); use(houseStyle(style, theme)); })
+        .catch(() => { if (!stop.signal.aborted) { setProblem('tiles'); use(EMPTY); } });
+    }
+    let failures = 0;
+    const onError = (): void => { if (++failures === 4) setProblem('tiles'); };
+    m.on('error', onError);
+    return () => { stop.abort(); m.off('error', onError); };
+  }, [view, theme, centre.lat, centre.lon, compact]);
+
+  const legs = useMemo(() => stops.slice(1).map((s, i) => pathOf(route?.legs[i], stops[i] as Stop & Point, s)), [stops, route]);
+
+  // Route: a casing, a solid line, and a dash that runs along it in the direction of travel.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || ready === 0) return;
+    let frame = 0;
+    const add = (): void => {
+      if (m.getSource('route')) return;
+      const line = (share: number) => ({
+        type: 'FeatureCollection' as const,
+        features: legs.flatMap((path, i) => {
+          const grown = Math.min(1, Math.max(0, share * legs.length - i));
+          const points = path.slice(0, Math.max(0, Math.ceil(path.length * grown)));
+          const slow = Boolean(route?.traffic && (route.legs[i]?.delayMinutes ?? 0) >= 5);
+          return points.length < 2 ? [] : [{ type: 'Feature' as const, properties: { slow, leg: i }, geometry: { type: 'LineString' as const, coordinates: points } }];
+        }),
+      });
+      if (traffic && KEY) {
+        m.addSource('traffic', { type: 'raster', tiles: [`https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${KEY}`], tileSize: 256, attribution: 'Traffic &copy; TomTom' });
+        m.addLayer({ id: 'traffic', type: 'raster', source: 'traffic', paint: { 'raster-opacity': 0.75 } });
+      }
+      m.addSource('route', { type: 'geojson', data: line(calm() ? 1 : 0) });
+      const layout = { 'line-cap': 'round', 'line-join': 'round' } as const;
+      const estimate = route?.source === 'estimate';
+      m.addLayer({ id: 'route-case', type: 'line', source: 'route', layout, paint: { 'line-color': token('--panel'), 'line-width': 9 } });
+      m.addLayer({ id: 'route-line', type: 'line', source: 'route', layout, paint: { 'line-color': ['case', ['get', 'slow'], token('--alert'), token('--teal')], 'line-width': 5, ...(estimate ? { 'line-dasharray': [0.2, 2.2] } : {}) } });
+      if (!estimate) m.addLayer({ id: 'route-flow', type: 'line', source: 'route', paint: { 'line-color': token('--panel'), 'line-width': 1.6, 'line-dasharray': [0, 4, 3] } });
+      if (calm()) return;
+      const start = performance.now();
+      const dashes: [number, ...number[]][] = Array.from({ length: 14 }, (_, i) => { const t = i / 2; return t < 4 ? [0, 0.01 + t, 3, 4 - t] : [t - 4, 4, 7 - t]; });
+      let shown = -1;
+      let drawn = false;
+      const run = (now: number): void => {
+        const share = Math.min(1, (now - start) / 1400);
+        if (!drawn) (m.getSource('route') as GeoJSONSource | undefined)?.setData(line(1 - (1 - share) ** 3));
+        if (share === 1) drawn = true;
+        const next = Math.floor(now / 70) % dashes.length;
+        if (drawn && !estimate && next !== shown && m.getLayer('route-flow')) {
+          m.setPaintProperty('route-flow', 'line-dasharray', dashes[next]);
+          shown = next;
+        }
+        if (!drawn || !estimate) frame = requestAnimationFrame(run);
+      };
+      frame = requestAnimationFrame(run);
+    };
+    if (m.isStyleLoaded()) add();
+    else m.once('idle', add);
+    const sure = setTimeout(() => { try { add(); } catch { /* Style still loading; idle will handle it. */ } }, 900);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(sure);
+      m.off('idle', add);
+      if (map.current !== m) return;
+      for (const id of ['route-flow', 'route-line', 'route-case', 'traffic']) if (m.getLayer(id)) m.removeLayer(id);
+      for (const id of ['route', 'traffic']) if (m.getSource(id)) m.removeSource(id);
+    };
+  }, [legs, route, ready, traffic]);
 
   useEffect(() => {
     const m = map.current;
     if (!m) return;
-    const layer = L.layerGroup().addTo(m);
-    route?.legs.forEach((leg) => {
-      const slow = route.traffic && leg.delayMinutes >= 5;
-      L.polyline(leg.path, { className: 'route-case', weight: 8, interactive: false }).addTo(layer);
-      L.polyline(leg.path, { className: slow ? 'route slow' : 'route', weight: 4, interactive: false, ...(route.source === 'estimate' ? { dashArray: '2 9' } : {}) }).addTo(layer);
-    });
-    for (const c of chargers) L.marker([c.lat, c.lon], { icon: L.divIcon({ className: 'pin-charger', html: '', iconSize: [14, 14] }), title: c.name, alt: `Charging point: ${c.name}` }).bindTooltip(c.name.replace(/[<>&]/g, ' ')).addTo(layer);
-    for (const s of stops) {
-      const number = order.findIndex((o) => o.id === s.id) + 1;
-      L.marker([s.lat, s.lon], { icon: L.divIcon({ className: `pin ${selected === s.id ? 'on' : ''}`, html: String(number), iconSize: [30, 30] }), title: s.title, alt: `Stop ${number}: ${s.title}`, zIndexOffset: selected === s.id ? 1000 : 0 }).on('click', () => select.current(s.id)).addTo(layer);
-    }
-    return () => { layer.remove(); };
-  }, [stops, order, route, selected, chargers, centre.lat, centre.lon, compact]);
+    const markers = [
+      ...chargers.map((c) => {
+        const el = document.createElement('span');
+        el.className = 'pin-charger';
+        el.title = c.name;
+        el.setAttribute('role', 'img');
+        el.setAttribute('aria-label', `Charging point: ${c.name}`);
+        return new Marker({ element: el }).setLngLat([c.lon, c.lat]).addTo(m);
+      }),
+      ...stops.map((s) => {
+        const number = order.findIndex((o) => o.id === s.id) + 1;
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.className = `pin${selected === s.id ? ' on' : ''}${wet.has(s.id) ? ' wet' : ''}`;
+        el.textContent = String(number);
+        el.setAttribute('aria-label', `Stop ${number}: ${s.title}${wet.has(s.id) ? ', at risk of rain' : ''}`);
+        el.addEventListener('click', () => select.current(s.id));
+        const marker = new Marker({ element: el, anchor: 'center' }).setLngLat([s.lon, s.lat]).addTo(m);
+        el.style.zIndex = selected === s.id ? '3' : '2';
+        return marker;
+      }),
+    ];
+    return () => markers.forEach((marker) => marker.remove());
+  }, [stops, order, selected, wet, chargers, centre.lat, centre.lon, compact]);
 
-  const bounds = stops.map((s) => `${s.lat},${s.lon}`).join(';');
+  const walker = useRef<Marker | null>(null);
   useEffect(() => {
-    if (map.current && bounds) map.current.fitBounds(bounds.split(';').map((p) => p.split(',').map(Number) as [number, number]), { padding: [44, 44], maxZoom: 15, animate: false });
-  }, [bounds, centre.lat, centre.lon, compact]);
+    const m = map.current;
+    if (!m || !traveller) {
+      walker.current?.remove();
+      walker.current = null;
+      return;
+    }
+    if (!walker.current) {
+      const el = document.createElement('span');
+      el.className = 'traveller';
+      el.setAttribute('aria-hidden', 'true');
+      walker.current = new Marker({ element: el }).setLngLat(traveller.at).addTo(m);
+      el.style.zIndex = '4';
+    }
+    walker.current.setLngLat(traveller.at);
+  }, [traveller]);
+
+  const bounds = stops.map((s) => `${s.lon},${s.lat}`).join(';');
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !bounds) return;
+    const points = bounds.split(';').map((p) => p.split(',').map(Number) as Coord);
+    const xs = points.map((p) => p[0]);
+    const ys = points.map((p) => p[1]);
+    m.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: { top: compact ? 48 : 72, bottom: compact ? 48 : 72, left: compact ? 40 : 60, right: 76 }, maxZoom: 14.5, pitch: tilted ? 52 : 0, bearing: tilted ? -18 : 0, animate: !calm(), duration: 900 });
+  }, [bounds, tilted, centre.lat, centre.lon, compact]);
+
+  const target = stops.find((s) => s.id === selected);
+  const spot = target ? `${target.lon},${target.lat}` : '';
+  useEffect(() => {
+    if (!spot || compact) return;
+    const [lon = 0, lat = 0] = spot.split(',').map(Number);
+    // Leaves room for the card that opens on the left.
+    const offset: [number, number] = (box.current?.clientWidth ?? 0) > 700 ? [130, 0] : [0, 90];
+    map.current?.easeTo({ center: [lon, lat], offset, zoom: Math.max(map.current.getZoom(), 14.2), animate: !calm(), duration: 700 });
+  }, [spot, compact]);
+
   return (
     <div className="map-frame">
-      <div ref={box} className={`map ${view}`} role="region" aria-label="Map" />
-      {broken && <p className="map-note" role="status">The map background is not loading. Your stops and route are still drawn.</p>}
+      <div ref={box} className="map" role="region" aria-label="Map" />
+      {tags && ready > 0 && <PinTags map={map} stops={stops} order={order} wet={wet} selected={selected} onSelect={onSelect} />}
+      {problem && <p className="map-note" role="status">{problem === 'webgl' ? 'This browser cannot draw the map. The stops are listed below.' : 'The map background is not loading. Your stops and route are still drawn.'}</p>}
     </div>
   );
 };

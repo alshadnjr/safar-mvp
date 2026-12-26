@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { ApiError, AssistantResponse, Charger, Destination, ForecastResponse, PlacesResponse, PlanRequest, PlanResponse, Point, RouteResponse, Trip } from '../../shared/types';
+import type { ApiError, AssistantResponse, Charger, Destination, ForecastResponse, Photo, PlacesResponse, PlanRequest, PlanResponse, Point, RouteResponse, Trip } from '../../shared/types';
 
 export class RequestError extends Error {
   constructor(readonly code: string, message: string) {
@@ -30,8 +30,9 @@ const at = (p: Point): string => `lat=${p.lat.toFixed(4)}&lon=${p.lon.toFixed(4)
 
 export const api = {
   health: () => call<{ ai: boolean; traffic: boolean; places: string }>('/health'),
-  destinations: (q: string, signal: AbortSignal) => call<{ results: Destination[] }>(`/destinations?q=${encodeURIComponent(q)}`, undefined, signal),
+  destinations: (q: string, signal?: AbortSignal) => call<{ results: Destination[] }>(`/destinations?q=${encodeURIComponent(q)}`, undefined, signal),
   places: (p: Point) => call<PlacesResponse>(`/places?${at(p)}`),
+  photo: (name: string, p: Point, { wikidata, wide }: { wikidata?: string | undefined; wide?: boolean } = {}) => call<{ photo: Photo | null }>(`/photo?name=${encodeURIComponent(name.slice(0, 160))}&${at(p)}${wikidata ? `&wikidata=${wikidata}` : ''}${wide ? '&wide=1' : ''}`),
   chargers: (p: Point) => call<{ chargers: Charger[] }>(`/chargers?${at(p)}`),
   forecast: (p: Point, from: string, days: number) => call<ForecastResponse>(`/forecast?${at(p)}&from=${from}&days=${days}`),
   route: (points: Point[]) => call<RouteResponse>('/route', { points }),

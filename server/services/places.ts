@@ -83,6 +83,10 @@ nwr${at}[name][shop~"^(craft|art|gift)$"];
 nwr(around:6000,${lat},${lon})[name][amenity~"^(restaurant|cafe)$"];out center tags 90;`;
 };
 
+/** Tagged as sights, but the name alone tells a visitor nothing. */
+const NAMELESS = /^(lake|sunrise|sunset|sun ?set point|sun ?rise point|view ?point|park|garden|temple|beach|waterfall|fish market|market|play ?ground|children'?s? park|\d+)$/i;
+const itemId = (value: string | undefined): string | undefined => /Q\d{1,12}/.exec(value ?? '')?.[0];
+
 const LODGING = /^(hotel|guest_house|hostel|motel|apartment|resort)$/;
 
 const fromOverpass = async (centre: Point, radius: number, longest = 12_000): Promise<Place[]> => {
@@ -97,10 +101,10 @@ const fromOverpass = async (centre: Point, radius: number, longest = 12_000): Pr
         const lon = el.lon ?? el.center?.lon;
         const kind = classify(tags);
         const name = tags['name:en'] ?? tags.name;
-        if (!kind || !name || lat === undefined || lon === undefined || tags.access === 'private' || LODGING.test(tags.tourism ?? '')) return [];
+        if (!kind || !name || lat === undefined || lon === undefined || tags.access === 'private' || LODGING.test(tags.tourism ?? '') || NAMELESS.test(name.trim())) return [];
         const address = [tags['addr:street'], tags['addr:suburb'], tags['addr:city']].filter(Boolean).join(', ');
         const weight = (tags.wikidata && kind.kind !== 'shop' ? 3 : 0) + (tags.wikipedia ? 2 : 0) + (tags.website ? 1 : 0) + (tags.opening_hours ? 1 : 0) + (kind.category === 'Park' && !tags.wikidata ? -2 : 0);
-        return [{ id: `osm:${el.type}/${el.id}`, name: name.slice(0, 160), ...kind, address: address.slice(0, 300) || undefined, hours: tags.opening_hours?.slice(0, 200), website: safeUrl(tags.website), lat, lon, weight }];
+        return [{ id: `osm:${el.type}/${el.id}`, name: name.slice(0, 160), ...kind, address: address.slice(0, 300) || undefined, hours: tags.opening_hours?.slice(0, 200), website: safeUrl(tags.website), wikidata: itemId(tags.wikidata), lat, lon, weight }];
       });
     } catch (error) {
       failure = error;
@@ -139,7 +143,7 @@ const fromGeoapify = async (centre: Point, key: string): Promise<Place[]> => {
   return results.flat().flatMap(({ properties: p }): Place[] => {
     const kind = GEOAPIFY.find(([prefix]) => p.categories.some((x) => x.startsWith(prefix)))?.[1];
     if (!kind || !p.name) return [];
-    return [{ id: `geo:${p.place_id}`.slice(0, 120), name: p.name.slice(0, 160), ...kind, address: p.formatted?.slice(0, 300), hours: p.opening_hours?.slice(0, 200), website: safeUrl(p.website), lat: p.lat, lon: p.lon, weight: (p.wiki_and_media?.wikidata ? 4 : 0) + (p.website ? 1 : 0) }];
+    return [{ id: `geo:${p.place_id}`.slice(0, 120), name: p.name.slice(0, 160), ...kind, address: p.formatted?.slice(0, 300), hours: p.opening_hours?.slice(0, 200), website: safeUrl(p.website), wikidata: itemId(p.wiki_and_media?.wikidata), lat: p.lat, lon: p.lon, weight: (p.wiki_and_media?.wikidata ? 4 : 0) + (p.website ? 1 : 0) }];
   });
 };
 

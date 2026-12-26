@@ -5,6 +5,7 @@ import { KINDS, SETTINGS, stopSchema, type Kind, type Setting, type Stop, type T
 import { addPlace, freeSlot, mapDay } from '../lib/edits';
 import { changeTrip } from '../lib/store';
 import { Dialog, KIND_NAME, Problem, SETTING_NAME } from '../ui/bits';
+import { PlacePhoto } from '../ui/Photo';
 import { PlaceList } from '../ui/PlaceList';
 import type { TabProps } from './shared';
 
@@ -44,6 +45,7 @@ export const StopEditor = ({ trip, dayIndex, stop, onClose }: { trip: Trip; dayI
   };
   return (
     <Dialog title="Edit stop" onClose={onClose}>
+      <PlacePhoto subject={{ ...stop, name: stop.title }} />
       <form onSubmit={(e) => { e.preventDefault(); save(); }}>
         <Fields stop={draft} set={(c) => setDraft((d) => ({ ...d, ...c }))} />
         {trip.days.length > 1 && <label>Day<select value={target} onChange={(e) => setTarget(Number(e.target.value))}>{trip.days.map((d, i) => <option key={d.date} value={i}>Day {i + 1}, {formatDate(d.date)}</option>)}</select></label>}

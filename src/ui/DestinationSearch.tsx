@@ -3,7 +3,7 @@ import { api, RequestError } from '../lib/api';
 import type { Destination } from '../../shared/types';
 
 /** Combobox following the ARIA list autocomplete pattern. */
-export const DestinationSearch = ({ value, onPick, label, autoFocus = false }: { value: Destination | null; onPick: (d: Destination | null) => void; label: string; autoFocus?: boolean }) => {
+export const DestinationSearch = ({ value, onPick, label, autoFocus = false, placeholder = 'Town or region' }: { placeholder?: string; value: Destination | null; onPick: (d: Destination | null) => void; label: string; autoFocus?: boolean }) => {
   const id = useId();
   const [text, setText] = useState(value?.name ?? '');
   const [found, setFound] = useState<{ query: string; results: Destination[]; problem?: string }>({ query: '', results: [] });
@@ -31,7 +31,7 @@ export const DestinationSearch = ({ value, onPick, label, autoFocus = false }: {
     <div className="combo">
       <label htmlFor={id} className="sr">{label}</label>
       {/* Focus lands here because this is the only question on the screen. */}
-      <input id={id} type="text" role="combobox" autoFocus={autoFocus} autoComplete="off" spellCheck={false} placeholder="Town or region" value={text}
+      <input id={id} type="text" role="combobox" autoFocus={autoFocus} autoComplete="off" spellCheck={false} placeholder={placeholder} value={text}
         aria-expanded={results.length > 0} aria-controls={`${id}-list`} aria-autocomplete="list" aria-activedescendant={results[active] ? `${id}-${active}` : undefined}
         onChange={(e) => { setText(e.target.value); setOpen(true); if (value) onPick(null); }}
         onBlur={() => setTimeout(() => setOpen(false), 150)} onFocus={() => setOpen(true)}

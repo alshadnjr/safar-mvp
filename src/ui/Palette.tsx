@@ -21,7 +21,7 @@ export const Palette = ({ onClose }: { onClose: () => void }) => {
   }, []);
 
   const here = /^\/trip\/([^/]+)/.exec(pathname)?.[1];
-  const go = (to: string) => () => { void navigate(to); };
+  const go = (to: string) => () => { void navigate(to, { viewTransition: true }); };
   const commands = [
     ...(here ? ([['Plan', ''], ['Map', '/map'], ['Weather', '/weather'], ['Budget', '/budget'], ['Ask', '/ask']] as const).map(([name, tab]) => ({ name: `Go to ${name}`, group: 'This trip', run: go(`/trip/${here}${tab}`) })) : []),
     ...trips.map((t) => ({ name: t.destination.name, group: 'Trips', run: go(`/trip/${t.id}`) })),

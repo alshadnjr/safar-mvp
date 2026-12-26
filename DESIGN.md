@@ -4,9 +4,13 @@
 
 SAFAR plans a trip and keeps it workable when it rains. The reader is a traveller in India, often on a phone, often outdoors, often with family waiting. The product's one job: show which part of today is about to get wet and what to do instead.
 
-## The one bold thing: the day strip
+## Two bold things
 
-Every day is drawn as one horizontal strip of hours. Rain sits on the same axis as the stops, so a clash is something you see, not something you read. The strip is the hero of the landing page (you can drag the rain), the header of each day in a trip, and the weather page. Everything around it stays quiet.
+**The place comes first.** Every page opens on a wide photo of where you are going, with the page's words cut into its lower edge. If rain is forecast there, it falls over the photo. Photos come from Wikimedia, or from above when there are none, and are always credited.
+
+**The day is a landscape.** Left is morning, right is evening, stops stand on the ridge at their time, and rain falls only over the hours it is forecast for. On the home page you can take hold of the cloud and move it. The scene is always drawn from data; it is never decoration. Under it, the day strip shows the same hours exactly.
+
+Everything else stays quiet.
 
     rain   ............######............      height = chance of rain, by hour
     stops  [Palace   ][Lunch][Lake  !!][Market ]
@@ -14,7 +18,7 @@ Every day is drawn as one horizontal strip of hours. Rain sits on the same axis 
 
 ## Tokens
 
-The palette comes from the SAFAR mark: teal pin, navy wordmark.
+The palette comes from the SAFAR mark.
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
@@ -29,6 +33,10 @@ The palette comes from the SAFAR mark: teal pin, navy wordmark.
 
 Rain and alert are data colours. They are always paired with text or an icon, never colour alone.
 
+## Logo
+
+A location pin with a road through it, and the road is an S. Two flat shapes: deep teal #0B4A50 and teal #00A99C, or white and #2CC5B6 on dark. Keep half the pin's width clear around it. Use the mark alone under 96px wide. Files are in `public/brand`.
+
 ## Type
 
 IBM Plex Sans for everything, IBM Plex Mono only for clock times and money in columns, where digits must line up. Scale: 13, 14, 16, 20, 28, 44, 72. Display sizes are weight 600, tracking -0.03em. Text is never below 13px. Headings are sentence case. No capitals as decoration, no small label above every heading.
@@ -37,15 +45,24 @@ IBM Plex Sans for everything, IBM Plex Mono only for clock times and money in co
 
 - 4px base: 4, 8, 12, 16, 24, 32, 48, 80.
 - Radius says what a thing is: 0 for page regions and lists, 4px for controls, full for the route pins. Lists are ruled rows, not cards.
-- Content is left aligned. The trip page is a list with a map beside it on wide screens; on a phone it is one column with a bottom tab bar.
+- Content is left aligned.
+- From 1360px the trip page is three columns: assistant, plan, live map. From 1100px the assistant opens on request. Below that it is one column, with a bottom tab bar on phones.
+- Photo tags on the map never cover a pin or each other. Wet stops choose their spot first.
 
 ## Motion
 
-120 to 250 ms, ease-out, transform and opacity. Motion only answers an action: a stop swapping, a panel opening, a toast. Nothing animates in on scroll except the landing walkthrough, which steps with the reader. `prefers-reduced-motion` removes all of it and shows the final state.
+Four kinds, each with a job:
+
+- **Weather** moves because weather moves: rain, cloud drift, one soft lightning bolt every eight seconds at most.
+- **Change** glides: when stops trade times, the rows and pins travel to their new places (View Transitions).
+- **Pages** hand over: the photo at the front of one page becomes the photo at the front of the next.
+- **Journey** plays: the route draws itself, and a marker drives it against the clock.
+
+Controls answer in 120 to 250 ms. The landing page adds a headline rise and a slow photo drift and smooth scrolling (GSAP, Lenis). Canvas scenes stop when off screen or in a hidden tab. `prefers-reduced-motion` turns every scene into a still picture and removes the rest.
 
 ## House rules
 
-No gradients, shadows, emojis or em dashes. Phosphor icons. No Inter, no Lucide.
+No gradients, shadows, emojis or em dashes. Depth in the scenes comes from flat layers of tone. Phosphor icons. No Inter, no Lucide.
 
 ## UX laws applied
 
@@ -63,7 +80,7 @@ No gradients, shadows, emojis or em dashes. Phosphor icons. No Inter, no Lucide.
 
 These are product rules, not copy notes.
 
-1. Never invent a place, a coordinate, a forecast or a traffic level.
+1. Never invent a place, a coordinate, a forecast or a traffic level. Never show a photo of somewhere else; a view from above says that it is one.
 2. Every estimate says it is an estimate. Every result says where it came from.
 3. If a service is down, say which one and what still works.
 4. The rain rehearsal is always labelled as a rehearsal.
@@ -82,3 +99,9 @@ These are product rules, not copy notes.
 | Notion | Table-like budget with inline editing |
 | Stripe | The product shown working in the hero |
 | Framer | Tactile press states, restrained transitions |
+| Awwwards travel sites | Atmosphere first: a full-width photo as the opening |
+| Dribbble, Real Estate Website Template (Oripio) | A plan form set into the hero photo, cards with two facts each |
+| Dribbble, AI travel planner (Pickolab Studio) | Assistant, plan and map side by side, photo tags on pins. Their star ratings were not taken, because SAFAR has no real ones |
+| Aceternity UI | Expanding photo panels, rebuilt by hand |
+| 21st.dev orbs, Orb UI | An assistant whose shape shows listening, thinking or speaking |
+| GSAP, Lenis | Used directly on the landing page |

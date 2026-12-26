@@ -121,7 +121,7 @@ export const applyProposal = (day: Day, proposal: Proposal, reason: string): Day
   return {
     ...day,
     stops: day.stops.map((s) => s.id === proposal.stopId
-      ? { ...s, title: place.name, kind: place.kind, setting: place.setting, placeId: place.id, address: place.address, hours: place.hours, lat: place.lat, lon: place.lon, note: place.hours ? '' : 'Check opening hours before you go.', change: { from: s.title, reason } }
+      ? { ...s, title: place.name, kind: place.kind, setting: place.setting, placeId: place.id, wikidata: place.wikidata, address: place.address, hours: place.hours, lat: place.lat, lon: place.lon, note: place.hours ? '' : 'Check opening hours before you go.', change: { from: s.title, reason } }
       : s),
   };
 };
@@ -135,6 +135,6 @@ export const rehearsalForecast = (date: string, fromHour: number, toHour: number
   hours: Array.from({ length: 24 }, (_, hour) => {
     const inside = hour >= fromHour && hour < toHour;
     const edge = hour === fromHour - 1 || hour === toHour;
-    return { hour, chance: inside ? 85 : edge ? 35 : 5, mm: inside ? 3 : 0, temp, thunder: false };
+    return { hour, chance: inside ? 85 : edge ? 35 : 5, mm: inside ? 3 : 0, temp, thunder: false, cloud: inside ? 95 : edge ? 70 : 20 };
   }),
 });
