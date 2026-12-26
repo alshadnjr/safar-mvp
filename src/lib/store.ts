@@ -47,11 +47,15 @@ export const saveTrip = (trip: Trip): void => commit([trip, ...trips.filter((t) 
 
 /** Every change can be undone from the toast that announces it. */
 export const changeTrip = (id: string, change: (trip: Trip) => Trip, message?: string): void => {
-  const before = trips.find((t) => t.id === id);
-  if (!before) return;
-  const after = { ...change(before), updatedAt: new Date().toISOString() };
-  glide(() => commit(trips.map((t) => (t.id === id ? after : t))));
-  if (message) toast(message, { label: 'Undo', run: () => glide(() => commit(trips.map((t) => (t.id === id ? before : t)))) });
+  if (!trips.some((t) => t.id === id)) return;
+  let before: Trip | undefined;
+  // The page animates first and changes a moment later, so the trip is read then. Reading it now would let a quick second edit erase the first.
+  glide(() => commit(trips.map((t) => {
+    if (t.id !== id) return t;
+    before = t;
+    return { ...change(t), updatedAt: new Date().toISOString() };
+  })));
+  if (message) toast(message, { label: 'Undo', run: () => glide(() => commit(trips.map((t) => (t.id === id ? before ?? t : t)))) });
 };
 
 export const removeTrip = (id: string): void => {

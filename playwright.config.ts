@@ -4,7 +4,9 @@ const PORT = 3999;
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: true,
-  workers: 4,
+  // The map is drawn in software on GitHub's machines, so give each test more room there.
+  workers: process.env.CI ? 2 : 4,
+  timeout: 60_000,
   forbidOnly: Boolean(process.env.CI),
   reporter: 'list',
   use: { baseURL: `http://localhost:${PORT}`, trace: 'retain-on-failure', launchOptions: { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }, timezoneId: 'Asia/Kolkata', locale: 'en-IN' },

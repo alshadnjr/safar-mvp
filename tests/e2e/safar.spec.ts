@@ -7,8 +7,8 @@ test.beforeEach(async ({ page }) => {
   // The browser asks Wikimedia itself, so those questions go to the same stand-in the server uses.
   await page.route(/(commons\.wikimedia|www\.wikidata|en\.wikipedia|en\.wikivoyage)\.org\/w\/api/, async (r) => {
     const url = new URL(r.request().url());
-    const answer = await page.request.get(`http://127.0.0.1:4999/${url.host}${url.pathname}${url.search}`).catch(() => null);
-    await (answer ? r.fulfill({ json: await answer.json(), headers: { 'Access-Control-Allow-Origin': '*' } }) : r.abort()).catch(() => undefined);
+    const answer = await page.request.get(`http://127.0.0.1:4999/${url.host}${url.pathname}${url.search}`).then((a) => a.json() as Promise<unknown>).catch(() => null);
+    await (answer ? r.fulfill({ json: answer, headers: { 'Access-Control-Allow-Origin': '*' } }) : r.abort()).catch(() => undefined);
   });
   await page.route(/thumb\.wikimedia/, (r) => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64"><path fill="#6fa8a3" d="M0 0h96v64H0z"/></svg>' }));
 });
@@ -187,6 +187,24 @@ test('edits, adds, moves and removes stops', async ({ page }) => {
   await stops.first().locator('.stop-main').click();
   await page.getByRole('button', { name: 'Remove stop' }).click();
   await expect(stops).toHaveCount(4);
+});
+
+test('two quick edits are both kept', async ({ page }) => {
+  await openSample(page);
+  await tab(page, 'Budget');
+  await expect(page.getByLabel('Paid for Rail Museum')).toBeVisible();
+  // Both fields are left in the same instant, faster than the page animates.
+  await page.evaluate(() => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    for (const name of ['Mysore Palace', 'Rail Museum']) {
+      const input = document.querySelector<HTMLInputElement>(`input[aria-label="Paid for ${name}"]`);
+      input?.focus();
+      set?.call(input, '100');
+      input?.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  });
+  await expect(page.locator('.budget .lede')).toContainText('₹200 paid so far');
 });
 
 test('budget reacts to what is paid', async ({ page }) => {
