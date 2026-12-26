@@ -1,0 +1,181 @@
+import { z } from 'zod';
+import { kmBetween } from '../../shared/geo.js';
+import type { Charger, Interest, Kind, Place, PlacesResponse, Point, Setting } from '../../shared/types.js';
+import { createCache, fetchJson, UpstreamError } from '../upstream.js';
+
+const RADIUS = 15_000;
+const WIDE_RADIUS = 35_000;
+const SPARSE = 45;
+const cache = createCache<PlacesResponse>(24 * 3600_000);
+
+interface Class { category: string; kind: Kind; setting: Setting; interests: Interest[] }
+const c = (category: string, kind: Kind, setting: Setting, ...interests: Interest[]): Class => ({ category, kind, setting, interests });
+
+/** Order matters: the first tag that matches names the place. */
+const RULES: [key: string, value: string, result: Class][] = [
+  ['tourism', 'museum', c('Museum', 'sight', 'indoor', 'history', 'art')],
+  ['tourism', 'gallery', c('Gallery', 'sight', 'indoor', 'art')],
+  ['tourism', 'aquarium', c('Aquarium', 'sight', 'indoor', 'family', 'nature')],
+  ['tourism', 'zoo', c('Zoo', 'sight', 'outdoor', 'family', 'nature')],
+  ['tourism', 'theme_park', c('Theme park', 'sight', 'outdoor', 'family')],
+  ['tourism', 'viewpoint', c('Viewpoint', 'sight', 'outdoor', 'views', 'nature')],
+  ['amenity', 'planetarium', c('Planetarium', 'sight', 'indoor', 'family')],
+  ['amenity', 'theatre', c('Theatre', 'sight', 'indoor', 'art')],
+  ['amenity', 'arts_centre', c('Arts centre', 'sight', 'indoor', 'art', 'crafts')],
+  ['historic', 'fort', c('Fort', 'sight', 'outdoor', 'history', 'views')],
+  ['historic', 'castle', c('Palace or castle', 'sight', 'mixed', 'history')],
+  ['historic', 'palace', c('Palace', 'sight', 'mixed', 'history')],
+  ['historic', 'monument', c('Monument', 'sight', 'outdoor', 'history')],
+  ['historic', 'archaeological_site', c('Archaeological site', 'sight', 'outdoor', 'history')],
+  ['historic', 'ruins', c('Ruins', 'sight', 'outdoor', 'history')],
+  ['waterway', 'waterfall', c('Waterfall', 'sight', 'outdoor', 'nature', 'views')],
+  ['natural', 'beach', c('Beach', 'sight', 'outdoor', 'nature', 'views')],
+  ['natural', 'peak', c('Peak', 'sight', 'outdoor', 'nature', 'views')],
+  ['leisure', 'nature_reserve', c('Nature reserve', 'sight', 'outdoor', 'nature')],
+  ['leisure', 'garden', c('Garden', 'sight', 'outdoor', 'nature', 'family')],
+  ['leisure', 'park', c('Park', 'sight', 'outdoor', 'nature', 'family')],
+  ['amenity', 'marketplace', c('Market', 'shop', 'mixed', 'food', 'crafts')],
+  ['shop', 'craft', c('Craft shop', 'shop', 'indoor', 'crafts')],
+  ['shop', 'art', c('Art shop', 'shop', 'indoor', 'art', 'crafts')],
+  ['shop', 'gift', c('Gift shop', 'shop', 'indoor', 'crafts')],
+  ['amenity', 'restaurant', c('Restaurant', 'food', 'indoor', 'food')],
+  ['amenity', 'cafe', c('Cafe', 'food', 'indoor', 'food')],
+  ['amenity', 'place_of_worship', c('Place of worship', 'sight', 'mixed', 'faith', 'history')],
+  ['tourism', 'attraction', c('Attraction', 'sight', 'outdoor', 'history')],
+];
+
+const overpassSchema = z.object({
+  elements: z.array(z.object({
+    type: z.string(), id: z.number(), lat: z.number().optional(), lon: z.number().optional(),
+    center: z.object({ lat: z.number(), lon: z.number() }).optional(), tags: z.record(z.string(), z.string()).optional(),
+  })),
+});
+
+export const classify = (tags: Record<string, string>): Class | undefined => RULES.find(([key, value]) => tags[key] === value)?.[2];
+
+const safeUrl = (value: string | undefined): string | undefined => (value && /^https?:\/\//i.test(value) && value.length < 300 ? value : undefined);
+
+/** Same name within 300 m is the same place mapped twice. */
+const tidy = (places: Place[], centre: Point): Place[] => {
+  const kept: Place[] = [];
+  const near = (p: Place): number => Math.max(0, 3 - kmBetween(centre, p) / 5);
+  for (const place of [...places].sort((a, b) => b.weight + near(b) - (a.weight + near(a)))) {
+    if (kept.some((k) => k.name.toLowerCase() === place.name.toLowerCase() && kmBetween(k, place) < 0.3)) continue;
+    kept.push(place);
+  }
+  const food = kept.filter((p) => p.kind === 'food').slice(0, 50);
+  const rest = kept.filter((p) => p.kind !== 'food').slice(0, 110);
+  return [...rest, ...food];
+};
+
+const overpassQuery = ({ lat, lon }: Point, radius: number): string => {
+  const at = `(around:${radius},${lat},${lon})`;
+  return `[out:json][timeout:20];(
+nwr${at}[name][tourism~"^(museum|gallery|aquarium|zoo|theme_park|viewpoint|attraction)$"];
+nwr${at}[name][historic~"^(fort|castle|palace|monument|archaeological_site|ruins)$"];
+nwr${at}[name][amenity~"^(planetarium|theatre|arts_centre|marketplace)$"];
+nwr${at}[name][amenity=place_of_worship][wikidata];
+nwr${at}[name][leisure~"^(nature_reserve|garden|park)$"];
+nwr${at}[name][natural~"^(beach|peak)$"];
+nwr${at}[name][waterway=waterfall];
+nwr${at}[name][shop~"^(craft|art|gift)$"];
+)->.all;nwr.all[wikidata]->.known;.known out center tags 200;(.all; - .known;);out center tags 120;
+nwr(around:6000,${lat},${lon})[name][amenity~"^(restaurant|cafe)$"];out center tags 90;`;
+};
+
+const LODGING = /^(hotel|guest_house|hostel|motel|apartment|resort)$/;
+
+const fromOverpass = async (centre: Point, radius: number, longest = 12_000): Promise<Place[]> => {
+  let failure: unknown;
+  for (const [host, usual] of [['overpass-api.de', 12_000], ['overpass.private.coffee', 8000]] as const) {
+    try {
+      const body = `data=${encodeURIComponent(overpassQuery(centre, radius))}`;
+      const data = overpassSchema.parse(await fetchJson('OpenStreetMap places', `https://${host}/api/interpreter`, { method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeoutMs: Math.min(usual, longest) }));
+      return data.elements.flatMap((el): Place[] => {
+        const tags = el.tags ?? {};
+        const lat = el.lat ?? el.center?.lat;
+        const lon = el.lon ?? el.center?.lon;
+        const kind = classify(tags);
+        const name = tags['name:en'] ?? tags.name;
+        if (!kind || !name || lat === undefined || lon === undefined || tags.access === 'private' || LODGING.test(tags.tourism ?? '')) return [];
+        const address = [tags['addr:street'], tags['addr:suburb'], tags['addr:city']].filter(Boolean).join(', ');
+        const weight = (tags.wikidata && kind.kind !== 'shop' ? 3 : 0) + (tags.wikipedia ? 2 : 0) + (tags.website ? 1 : 0) + (tags.opening_hours ? 1 : 0) + (kind.category === 'Park' && !tags.wikidata ? -2 : 0);
+        return [{ id: `osm:${el.type}/${el.id}`, name: name.slice(0, 160), ...kind, address: address.slice(0, 300) || undefined, hours: tags.opening_hours?.slice(0, 200), website: safeUrl(tags.website), lat, lon, weight }];
+      });
+    } catch (error) {
+      failure = error;
+    }
+  }
+  throw failure;
+};
+
+const geoapifySchema = z.object({
+  features: z.array(z.object({
+    properties: z.object({ place_id: z.string(), name: z.string().optional(), formatted: z.string().optional(), categories: z.array(z.string()), lat: z.number(), lon: z.number(), website: z.string().optional(), opening_hours: z.string().optional(), wiki_and_media: z.object({ wikidata: z.string().optional() }).optional() }),
+  })),
+});
+const GEOAPIFY: [prefix: string, result: Class][] = [
+  ['entertainment.museum', c('Museum', 'sight', 'indoor', 'history', 'art')],
+  ['entertainment.culture', c('Arts centre', 'sight', 'indoor', 'art')],
+  ['entertainment.zoo', c('Zoo', 'sight', 'outdoor', 'family', 'nature')],
+  ['tourism.sights.fort', c('Fort', 'sight', 'outdoor', 'history', 'views')],
+  ['tourism.sights.castle', c('Palace or castle', 'sight', 'mixed', 'history')],
+  ['tourism.sights.place_of_worship', c('Place of worship', 'sight', 'mixed', 'faith', 'history')],
+  ['tourism.attraction.viewpoint', c('Viewpoint', 'sight', 'outdoor', 'views')],
+  ['commercial.marketplace', c('Market', 'shop', 'mixed', 'food', 'crafts')],
+  ['commercial.gift_and_souvenir', c('Gift shop', 'shop', 'indoor', 'crafts')],
+  ['commercial.art', c('Art shop', 'shop', 'indoor', 'art', 'crafts')],
+  ['catering.cafe', c('Cafe', 'food', 'indoor', 'food')],
+  ['catering.restaurant', c('Restaurant', 'food', 'indoor', 'food')],
+  ['leisure.park', c('Park', 'sight', 'outdoor', 'nature', 'family')],
+  ['tourism', c('Attraction', 'sight', 'outdoor', 'history')],
+];
+const fromGeoapify = async (centre: Point, key: string): Promise<Place[]> => {
+  const groups = ['tourism.sights,tourism.attraction', 'entertainment.museum,entertainment.culture,entertainment.zoo,leisure.park', 'commercial.marketplace,commercial.gift_and_souvenir,commercial.art', 'catering.restaurant,catering.cafe'];
+  const results = await Promise.all(groups.map(async (categories) => {
+    const url = `https://api.geoapify.com/v2/places?categories=${categories}&filter=circle:${centre.lon},${centre.lat},${RADIUS}&bias=proximity:${centre.lon},${centre.lat}&limit=60&apiKey=${encodeURIComponent(key)}`;
+    return geoapifySchema.parse(await fetchJson('Geoapify', url)).features;
+  }));
+  return results.flat().flatMap(({ properties: p }): Place[] => {
+    const kind = GEOAPIFY.find(([prefix]) => p.categories.some((x) => x.startsWith(prefix)))?.[1];
+    if (!kind || !p.name) return [];
+    return [{ id: `geo:${p.place_id}`.slice(0, 120), name: p.name.slice(0, 160), ...kind, address: p.formatted?.slice(0, 300), hours: p.opening_hours?.slice(0, 200), website: safeUrl(p.website), lat: p.lat, lon: p.lon, weight: (p.wiki_and_media?.wikidata ? 4 : 0) + (p.website ? 1 : 0) }];
+  });
+};
+
+/** Real mapped places or an error. There is no invented fallback list. */
+export const findPlaces = (centre: Point): Promise<PlacesResponse> =>
+  cache(`${centre.lat.toFixed(2)},${centre.lon.toFixed(2)}`, async () => {
+    const key = process.env.GEOAPIFY_API_KEY?.trim();
+    if (key) {
+      try {
+        const places = tidy(await fromGeoapify(centre, key), centre);
+        if (places.length >= 12) return { places, source: 'geoapify' };
+      } catch (error) {
+        console.warn('Geoapify failed, using OpenStreetMap:', error instanceof Error ? error.name : 'unknown');
+      }
+    }
+    let places = tidy(await fromOverpass(centre, RADIUS), centre);
+    if (places.filter((p) => p.kind !== 'food').length < SPARSE) {
+      // Hill districts spread their sights out. A failed second look is no reason to lose the first.
+      places = tidy(await fromOverpass(centre, WIDE_RADIUS, 4000).catch(() => places), centre);
+    }
+    // Thrown so an empty answer is never cached for a day.
+    if (places.length === 0) throw new UpstreamError('OpenStreetMap places', 404, 'No mapped places found here');
+    return { places, source: 'openstreetmap' };
+  });
+
+const chargers = createCache<Charger[]>(24 * 3600_000);
+
+/** Mapped charging points. OpenStreetMap does not know whether a plug is free, so we do not say. */
+export const findChargers = (centre: Point): Promise<Charger[]> =>
+  chargers(`${centre.lat.toFixed(2)},${centre.lon.toFixed(2)}`, async () => {
+    const query = `[out:json][timeout:15];nwr(around:20000,${centre.lat},${centre.lon})[amenity=charging_station];out center tags 60;`;
+    const data = overpassSchema.parse(await fetchJson('OpenStreetMap places', 'https://overpass-api.de/api/interpreter', { method: 'POST', body: `data=${encodeURIComponent(query)}`, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeoutMs: 15_000 }));
+    return data.elements.flatMap((el): Charger[] => {
+      const lat = el.lat ?? el.center?.lat;
+      const lon = el.lon ?? el.center?.lon;
+      if (lat === undefined || lon === undefined || el.tags?.amenity !== 'charging_station') return [];
+      return [{ id: `${el.type}/${el.id}`, name: (el.tags.name ?? el.tags.operator ?? 'Charging point').slice(0, 160), lat, lon }];
+    });
+  });

@@ -1,39 +1,11 @@
-# Environment files
-.env
-.env.*
-!.env.example
-
-# Dependencies
 node_modules/
-.venv/
-venv/
-
-# Python cache
-__pycache__/
-*.pyc
-
-# Build outputs
 dist/
-build/
-.next/
-
-# OS & editor files
+coverage/
+test-results/
+playwright-report/
+.vercel/
 .DS_Store
 *.log
-.idea/
-.vscode/
-
-# Local databases & uploads
-*.sqlite
-*.sqlite3
-*.db
-uploads/
-
-# Local test artifacts and ad-hoc screenshots (documentation images under docs/ are tracked)
-/artifacts/
-/screenshots/
-
-# Local installer / excluded assets
-logo/
-*.app/
-Qoder*
+*.tsbuildinfo
+.env*
+!.env.example
