@@ -189,6 +189,13 @@ test('edits, adds, moves and removes stops', async ({ page }) => {
   await expect(stops).toHaveCount(4);
 });
 
+test('dialogs keep their own width inside the trip page', async ({ page }) => {
+  await openSample(page);
+  await page.getByRole('button', { name: 'Share' }).click();
+  const box = await page.getByRole('dialog', { name: 'Share this trip' }).boundingBox();
+  expect(box?.width ?? 9999).toBeLessThanOrEqual(520);
+});
+
 test('two quick edits are both kept', async ({ page }) => {
   await openSample(page);
   await tab(page, 'Budget');

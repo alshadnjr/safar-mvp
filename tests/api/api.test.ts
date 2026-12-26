@@ -31,7 +31,7 @@ describe('destinations', () => {
   });
   it('puts Goa in India, not in Italy', async () => {
     const { results } = (await request(app).get('/api/destinations?q=goa').expect(200)).body;
-    expect(results.map((r: { name: string }) => r.name)).toEqual(['Goa', 'Genoa']);
+    expect(results.map((r: { name: string }) => r.name)).toEqual(['Goa']);
   });
   it('still finds known places when the search service is down', async () => {
     stub.state.down.add('geocoding-api.open-meteo.com');

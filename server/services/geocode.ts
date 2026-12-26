@@ -42,7 +42,9 @@ export const searchDestinations = (raw: string): Promise<Destination[]> => {
       if (local.length === 0) throw error;
     }
     const inIndia = (d: Destination): number => (d.region.endsWith('India') ? 0 : 1);
-    const others = found.filter((d) => !local.some((l) => kmBetween(l, d) < 25)).sort((a, b) => inIndia(a) - inIndia(b));
+    const indian = local.length > 0 || found.some((d) => inIndia(d) === 0);
+    // SAFAR plans India. Abroad is only offered when nothing here has the name.
+    const others = found.filter((d) => !indian || inIndia(d) === 0).filter((d) => !local.some((l) => kmBetween(l, d) < 25));
     return [...local, ...others].slice(0, 6);
   });
 };

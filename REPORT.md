@@ -1,6 +1,6 @@
 # Report, 27 December 2026
 
-SAFAR 2 is a rebuild on the branch `safar-2`. `main` and `feat/ui-redesign` are unchanged.
+SAFAR 2 is a rebuild. It replaced the first version on `main` on 27 December 2026. The old code is in the git history, and `feat/ui-redesign` is unchanged.
 
 ## Why a rebuild
 
@@ -20,24 +20,38 @@ Found in the working copy of the app (the AI Studio and Antigravity version):
 
 ## Checked
 
-- `npm run check` passed twice in a row: lint, types, 90 unit and API tests, build, 47 browser tests on desktop and phone sizes. One keyboard test is skipped on phones by design.
-- Every animation was sampled while running and does move: rain over photos, the weather landscape, the hourly weather, the marker on the route. All page changes tried finished their transition.
-- Accessibility scan (axe, WCAG 2.2 A and AA) of 11 screens in both themes. Overlapping map pins are excluded; the list under the map offers the same choice.
-- `vercel build` succeeds and the packaged function starts and answers.
-- Live answers from Open-Meteo (search and forecast), Overpass and OSRM were read by hand on 26 December 2026 and match what the code expects. This caught Goa being filed under Genoa, hotels listed as sights, and two opening-hours bugs. All fixed and covered by tests.
-- The map was drawn live with OpenFreeMap tiles, SAFAR's colours and a real OSRM route, in light 3D and dark. All 16 hand-picked photos load at every size used.
-- The photo rules were run live on about 30 Indian towns and the sights of 5. In the last run, 11 of 12 towns got a picture from their own article. Of the 55 sights checked, 34 had a photo (24 chosen by Wikidata, 10 by search); the other 21 show the view from above.
+**By machine**
+
+- `npm run check` passes: lint, types, 103 unit and API tests, build, and browser tests on desktop and phone sizes with an accessibility scan (axe, WCAG 2.2 A and AA) of 11 screens in both themes. One keyboard test is skipped on phones by design. Overlapping map pins are left out of the scan; the list under the map offers the same choice.
+- `npm run test:buttons` presses every visible control on 10 screens and in their dialogs, at desktop and phone sizes: 730 presses. None threw, blanked the page or led nowhere.
+- The same checks pass on GitHub's machines.
+
+**By hand, in the running app with live services, on 27 December 2026**
+
+- 35 towns searched and planned, from Varanasi to Ziro. Each opened the right town with a plan inside its area. Photo checks on 28 of them raised no errors, but not every sight has a published photo.
+- Map, route, street-level 3D, satellite with names, live traffic, chargers with directions, rain rehearsal, trade, undo, budget, share, dark theme and phone layout, on a Varanasi trip.
+
+**Faults this found, all fixed**
+
+| Fault | Fix |
+|---|---|
+| Two quick edits could erase the first, such as two payments logged in a row | Each change now reads the trip at the moment it is saved. Covered by a test. |
+| Puri was planned without the Jagannath Temple when the public OpenStreetMap server was busy | Wikipedia is asked as well, and Photon stands in when that server is down |
+| The last day of a small town could be left empty | Sights are shared across the days, and the plan says when the map is thin |
+| A plain "25k" was not read as a budget | It is now |
+| The same temple under two spellings took two slots | Spelling variants are merged |
+| A charger's name opened behind the photo pins | It opens in front |
+| On phones, a hidden photo credit could still be reached by keyboard | It is hidden fully |
 
 ## Not verified
 
-- **The whole app running against live services.** The browser tests use a local stand-in, and the live services were checked separately.
-- **Gemini, TomTom and Geoapify with real keys.** Tested only against stand-in answers. The Gemini model names come from Google's documentation.
-- **The finished screens with the real map inside them.** The map and its route were seen live on their own, and the screens were seen with a plain stand-in map.
-- **Every photo.** Most were judged by title or thumbnail. A dull match is possible, and so is a wrong one for sights found by search.
-- **Speed on older phones.** The scenes limit their detail, but were only run on a desktop machine.
+- **Gemini.** Google refuses the key in use (error 401), so AI planning and the AI assistant were tested only against stand-in answers. Without it, plans come from map data and simple questions are answered from the trip.
+- **Every photo.** A dull match is possible, and so is a wrong one for sights found by search.
+- **Whether a charger works or is free.** The maps do not say, and neither does SAFAR.
+- **Speed on older phones.** The scenes limit their detail, but were only run on a laptop.
 - **Voice** on a real microphone, and which Indian languages each device can read aloud.
-- **A real Vercel deployment**, including how the public Overpass server treats Vercel's addresses. A Geoapify key avoids that risk.
 - Safari and Firefox. Only Chromium was tested.
+- **"Never breaks."** Nobody can promise that for services run by others. If one is down, SAFAR uses another or says what is missing.
 
 ## Decisions to review
 
