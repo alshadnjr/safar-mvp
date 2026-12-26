@@ -459,7 +459,7 @@ body:has(.studio) .top { padding-inline: 20px; }
 .map .maplibregl-ctrl-group button + button { border-top-color: var(--line); }
 :root[data-theme='dark'] .maplibregl-ctrl-icon { filter: invert(1); }
 .map .maplibregl-ctrl-attrib { background: var(--panel) !important; color: var(--ink-2); font-size: 11px; }
-.map .maplibregl-ctrl-attrib a { color: var(--ink-2); }
+.map .maplibregl-ctrl-attrib :is(a, span, div) { color: var(--ink-2); }
 :root[data-theme='dark'] .maplibregl-ctrl-attrib-button { filter: invert(1); }
 .maplibregl-cooperative-gesture-screen { background: rgb(12 18 24 / 0.6); font: 500 16px var(--sans); }
 .pin { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 2px solid var(--panel); background: var(--teal); color: var(--on-teal); font-weight: 600; font-size: 14px; }
