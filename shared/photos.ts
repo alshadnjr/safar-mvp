@@ -54,7 +54,7 @@ const toPhoto = (page: Page): Photo | null => {
   const url = info && safe(info.thumburl, /\.wikimedia\.org$/);
   const source = info && safe(info.descriptionurl, /^commons\.wikimedia\.org$/);
   if (!info || !url || !source || !licence) return null;
-  return { url, width: info.thumbwidth, height: info.thumbheight, author: plainText(String(info.extmetadata.Artist?.value ?? '')).slice(0, 120) || 'Unknown author', licence: String(licence).slice(0, 60), source };
+  return { url, width: info.thumbwidth, height: info.thumbheight, author: plainText(String(info.extmetadata.Artist?.value ?? '')).replace(/^(unknown author\s*)+$/i, '').slice(0, 120) || 'Unknown author', licence: String(licence).slice(0, 60), source };
 };
 
 const claims = z.object({ claims: z.object({ P18: z.array(z.object({ mainsnak: z.object({ datavalue: z.object({ value: z.string() }).optional() }) })).optional() }).optional() });
