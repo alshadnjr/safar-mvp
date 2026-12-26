@@ -45,8 +45,8 @@ export const MapStage = ({ trip, dayIndex, setDayIndex, forecast, selected, setS
         <Segmented label="Map style" value={view} onChange={setView} options={[{ value: 'map', label: 'Map' }, { value: 'satellite', label: 'Satellite' }]} />
         <button type="button" className="chip" aria-pressed={tilted} onClick={() => setTilted(!tilted)}><Cube aria-hidden="true" /> 3D</button>
         {HAS_TRAFFIC_TILES && <button type="button" className="chip" aria-pressed={traffic} onClick={() => setTraffic(!traffic)}>Traffic</button>}
-        <button type="button" className="chip" aria-pressed={charging} onClick={() => setCharging(!charging)}>EV charging{chargers.data && <span className="n">{chargers.data.chargers.length}</span>}</button>
-        {pinned.length > 1 && <a className="button small" href={google} target="_blank" rel="noreferrer" aria-label="Navigate in Google Maps"><NavigationArrow aria-hidden="true" /> {stepper ? 'Navigate' : 'Navigate in Google Maps'}</a>}
+        <button type="button" className="chip" aria-pressed={charging} onClick={() => setCharging(!charging)} aria-label="EV charging">{stepper ? 'EV' : 'EV charging'}{chargers.data && <span className="n">{chargers.data.chargers.length}</span>}</button>
+        {pinned.length > 1 && <a className="button small" href={google} target="_blank" rel="noreferrer" aria-label="Navigate in Google Maps"><NavigationArrow aria-hidden="true" /> {stepper ? <span className="roomy">Navigate</span> : 'Navigate in Google Maps'}</a>}
       </div>
       <div className="map-stage">
         <Suspense fallback={<div className="map-frame"><div className="map" /></div>}><TripMap stops={pinned} order={stops} route={route.data} centre={trip.destination} selected={selected} wet={wet} onSelect={setSelected} view={view} tilted={tilted} traffic={traffic} chargers={chargers.data?.chargers ?? none} traveller={play.moment} tags /></Suspense>
@@ -62,7 +62,7 @@ export const MapStage = ({ trip, dayIndex, setDayIndex, forecast, selected, setS
       {total && <p><b>{formatMinutes(total.minutes)} of driving, {total.km.toFixed(1)} km.</b> {route.data?.traffic ? (total.delay ? `Traffic adds ${total.delay} min right now.` : 'Traffic is clear right now.') : route.data?.source === 'osrm' ? 'Without live traffic.' : 'A straight-line estimate, because the route service is down.'}</p>}
       {route.error && <Problem retry={route.retry}>{route.error.message}</Problem>}
       {chargers.error && <Problem retry={chargers.retry}>{chargers.error.message}</Problem>}
-      {charging && chargers.data && <p className="hint">{chargers.data.chargers.length ? 'Charging points mapped within 20 km. Whether a plug is free or working is not known.' : 'No charging points are mapped within 20 km.'}</p>}
+      {charging && chargers.data && <p className="hint">{chargers.data.chargers.length ? 'Pick a charging point for its name and directions. Whether a plug is free or working is not known.' : 'No charging points are mapped within 20 km.'}</p>}
     </div>
   );
 };

@@ -1,4 +1,4 @@
-import { Map as MapGl, Marker, NavigationControl, setWorkerUrl, type GeoJSONSource, type StyleSpecification } from 'maplibre-gl';
+import { Map as MapGl, Marker, NavigationControl, Popup, setWorkerUrl, type GeoJSONSource, type StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -31,14 +31,22 @@ interface Props {
 
 const KEY = import.meta.env.VITE_TOMTOM_MAP_KEY as string | undefined;
 const EMPTY: StyleSpecification = { version: 8, sources: {}, layers: [{ id: 'ground', type: 'background', paint: { 'background-color': 'rgba(0,0,0,0)' } }] };
+const esri = (layer: string): string => `https://server.arcgisonline.com/ArcGIS/rest/services/${layer}/MapServer/tile/{z}/{y}/{x}`;
+/** Photographs from above with roads and names drawn over them. */
 const SATELLITE: StyleSpecification = {
   version: 8,
-  sources: { imagery: { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 18, attribution: 'Imagery &copy; Esri' } },
-  layers: [{ id: 'imagery', type: 'raster', source: 'imagery' }],
+  sources: {
+    imagery: { type: 'raster', tiles: [esri('World_Imagery')], tileSize: 256, maxzoom: 18, attribution: 'Imagery &copy; Esri' },
+    roads: { type: 'raster', tiles: [esri('Reference/World_Transportation')], tileSize: 256, maxzoom: 18 },
+    names: { type: 'raster', tiles: [esri('Reference/World_Boundaries_and_Places')], tileSize: 256, maxzoom: 18 },
+  },
+  layers: [{ id: 'imagery', type: 'raster', source: 'imagery' }, { id: 'roads', type: 'raster', source: 'roads', paint: { 'raster-opacity': 0.75 } }, { id: 'names', type: 'raster', source: 'names' }],
 };
 const styleUrl = (theme: 'light' | 'dark'): string => `https://tiles.openfreemap.org/styles/${theme === 'dark' ? 'fiord' : 'liberty'}`;
 const token = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const none: Set<string> = new Set();
+/** Phosphor's lightning bolt. Markers live outside React, so it is written out here. */
+const BOLT = '<svg viewBox="0 0 256 256" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M213.85 125.46l-112 120a8 8 0 0 1-13.69-7l14.66-73.33-57.63-21.64a8 8 0 0 1-3-13l112-120a8 8 0 0 1 13.69 7l-14.7 73.41 57.63 21.61a8 8 0 0 1 3 12.95Z"/></svg>';
 
 export const TripMap = ({ stops, order, route, centre, selected, wet = none, onSelect, view = 'map', tilted = false, traffic = false, chargers = [], traveller, compact = false, tags = false }: Props) => {
   const box = useRef<HTMLDivElement>(null);
@@ -150,12 +158,22 @@ export const TripMap = ({ stops, order, route, centre, selected, wet = none, onS
     if (!m) return;
     const markers = [
       ...chargers.map((c) => {
-        const el = document.createElement('span');
+        const el = document.createElement('button');
+        el.type = 'button';
         el.className = 'pin-charger';
-        el.title = c.name;
-        el.setAttribute('role', 'img');
         el.setAttribute('aria-label', `Charging point: ${c.name}`);
-        return new Marker({ element: el }).setLngLat([c.lon, c.lat]).addTo(m);
+        el.innerHTML = BOLT;
+        const words = document.createElement('div');
+        words.className = 'charger-words';
+        const title = document.createElement('b');
+        title.textContent = c.name;
+        const link = document.createElement('a');
+        link.textContent = 'Directions';
+        link.href = `https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lon}`;
+        link.target = '_blank';
+        link.rel = 'noreferrer';
+        words.append(title, link);
+        return new Marker({ element: el }).setLngLat([c.lon, c.lat]).setPopup(new Popup({ offset: 16, closeButton: false, maxWidth: '240px' }).setDOMContent(words)).addTo(m);
       }),
       ...stops.map((s) => {
         const number = order.findIndex((o) => o.id === s.id) + 1;
@@ -191,6 +209,7 @@ export const TripMap = ({ stops, order, route, centre, selected, wet = none, onS
     walker.current.setLngLat(traveller.at);
   }, [traveller]);
 
+  const focus = useRef<Coord | null>(null);
   const bounds = stops.map((s) => `${s.lon},${s.lat}`).join(';');
   useEffect(() => {
     const m = map.current;
@@ -198,12 +217,15 @@ export const TripMap = ({ stops, order, route, centre, selected, wet = none, onS
     const points = bounds.split(';').map((p) => p.split(',').map(Number) as Coord);
     const xs = points.map((p) => p[0]);
     const ys = points.map((p) => p[1]);
+    // Buildings are only mapped in height close up, so 3D goes down to street level instead of tilting the whole city.
+    if (tilted && !compact) return void m.easeTo({ center: focus.current ?? points[0] ?? [centre.lon, centre.lat], zoom: 16, pitch: 62, bearing: -28, animate: !calm(), duration: 1400 });
     m.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: { top: compact ? 48 : 72, bottom: compact ? 48 : 72, left: compact ? 40 : 60, right: 76 }, maxZoom: 14.5, pitch: tilted ? 52 : 0, bearing: tilted ? -18 : 0, animate: !calm(), duration: 900 });
   }, [bounds, tilted, centre.lat, centre.lon, compact]);
 
   const target = stops.find((s) => s.id === selected);
   const spot = target ? `${target.lon},${target.lat}` : '';
   useEffect(() => {
+    focus.current = spot ? (spot.split(',').map(Number) as Coord) : null;
     if (!spot || compact) return;
     const [lon = 0, lat = 0] = spot.split(',').map(Number);
     // Leaves room for the card that opens on the left.

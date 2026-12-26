@@ -41,6 +41,13 @@ const RULES: [key: string, value: string, result: Class][] = [
   ['amenity', 'restaurant', c('Restaurant', 'food', 'indoor', 'food')],
   ['amenity', 'cafe', c('Cafe', 'food', 'indoor', 'food')],
   ['amenity', 'place_of_worship', c('Place of worship', 'sight', 'mixed', 'faith', 'history')],
+  // Many famous temples and tombs carry only one of these tags.
+  ...(['temple', 'church', 'cathedral', 'mosque', 'monastery', 'shrine', 'gurdwara'] as const).flatMap((kind): [string, string, Class][] => ['historic', 'building'].map((key) => [key, kind, c('Place of worship', 'sight', 'mixed', 'faith', 'history')])),
+  ['amenity', 'monastery', c('Monastery', 'sight', 'mixed', 'faith', 'history')],
+  ['historic', 'tomb', c('Tomb', 'sight', 'outdoor', 'history')],
+  ['historic', 'city_gate', c('City gate', 'sight', 'outdoor', 'history')],
+  ['historic', 'memorial', c('Memorial', 'sight', 'outdoor', 'history')],
+  ['man_made', 'lighthouse', c('Lighthouse', 'sight', 'outdoor', 'views')],
   ['tourism', 'attraction', c('Attraction', 'sight', 'outdoor', 'history')],
 ];
 
@@ -76,7 +83,10 @@ const overpassQuery = ({ lat, lon }: Point, radius: number): string => {
 nwr${at}[name][tourism~"^(museum|gallery|aquarium|zoo|theme_park|viewpoint|attraction)$"];
 nwr${at}[name][historic~"^(fort|castle|palace|monument|archaeological_site|ruins)$"];
 nwr${at}[name][amenity~"^(planetarium|theatre|arts_centre|marketplace)$"];
-nwr${at}[name][amenity=place_of_worship][wikidata];
+nwr${at}[name][amenity~"^(place_of_worship|monastery)$"][wikidata];
+nwr${at}[name][historic~"^(temple|church|mosque|monastery|shrine|tomb|city_gate|memorial)$"][wikidata];
+nwr${at}[name][building~"^(temple|church|cathedral|mosque|monastery|shrine|gurdwara)$"][wikidata];
+nwr${at}[name][man_made=lighthouse][wikidata];
 nwr${at}[name][leisure~"^(nature_reserve|garden|park)$"];
 nwr${at}[name][natural~"^(beach|peak)$"];
 nwr${at}[name][waterway=waterfall];

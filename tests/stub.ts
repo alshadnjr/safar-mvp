@@ -25,6 +25,7 @@ export const ELEMENTS = [
   node(23, 'Depth N Green', 12.324, 76.627, { amenity: 'cafe' }),
   node(30, 'Tata Power', 12.309, 76.65, { amenity: 'charging_station' }),
   node(31, 'Chittaranjan Palace', 12.32, 76.63, { tourism: 'hotel', historic: 'castle', wikidata: 'Q31' }),
+  node(32, 'Trinesvara Temple', 12.3046, 76.6549, { building: 'temple', wikidata: 'Q32' }),
   node(99, '<img src=x onerror=alert(1)>', 12.3, 76.65, { tourism: 'museum', website: 'javascript:alert(1)' }),
 ];
 

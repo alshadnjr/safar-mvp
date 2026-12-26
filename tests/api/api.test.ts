@@ -59,6 +59,7 @@ describe('places', () => {
     expect(source).toBe('openstreetmap');
     expect(places.find((p) => p.name === 'Railway Museum')).toMatchObject({ setting: 'indoor', kind: 'sight' });
     expect(places.some((p) => p.name === 'Chittaranjan Palace')).toBe(false);
+    expect(places.find((p) => p.name === 'Trinesvara Temple')).toMatchObject({ category: 'Place of worship', kind: 'sight' });
     expect(places.every((p) => !p.website?.startsWith('javascript'))).toBe(true);
     expect(res.headers['cache-control']).toContain('s-maxage');
   });
