@@ -1,32 +1,63 @@
-<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="public/brand/safar-logo-dark.svg" /><img src="public/brand/safar-logo.svg" width="260" alt="SAFAR" /></picture></h1>
-<p align="center">A trip planner that moves your day when it rains.</p>
-<p align="center"><a href="https://github.com/alshadnjr/safar-mvp/actions/workflows/ci.yml"><img src="https://github.com/alshadnjr/safar-mvp/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a></p>
-<p align="center"><img src="docs/logos/sih.png" alt="Smart India Hackathon" height="44" />&nbsp;&nbsp;&nbsp;<img src="docs/logos/jain.png" alt="Jain University" height="44" /></p>
-<p align="center">Built by a team from Jain University for Smart India Hackathon 2026.</p>
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="public/brand/safar-logo-dark.svg" /><img src="public/brand/safar-logo.svg" width="280" alt="SAFAR" /></picture>
+</p>
 
-![The home page: tea hills in Munnar, with the plan form set into the photo.](docs/home.jpg)
+<h3 align="center">A trip planner for India that moves your day when it rains</h3>
 
-SAFAR plans a trip hour by hour, puts the rain forecast on the same line as your stops, and offers a dry way through the day. It trades times first, so nothing is lost. If that cannot work, it suggests a real indoor place nearby. You accept every change, and you can undo it.
+<p align="center">
+  <a href="https://github.com/alshadnjr/safar-mvp/actions/workflows/ci.yml"><img src="https://github.com/alshadnjr/safar-mvp/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2e6d65" alt="MIT licence" /></a>
+  <img src="https://img.shields.io/badge/node-22%2B-2e6d65" alt="Node 22 or newer" />
+  <img src="https://img.shields.io/badge/TypeScript-strict-2e6d65" alt="Strict TypeScript" />
+</p>
+
+<table align="center">
+  <tr>
+    <td align="center" width="260"><img src="docs/logos/sih.png" alt="Smart India Hackathon" height="110" /></td>
+    <td align="center" width="260"><img src="docs/logos/jain.png" alt="Jain (Deemed-to-be University)" height="90" /></td>
+  </tr>
+  <tr><td colspan="2" align="center">Built by a team from Jain University for Smart India Hackathon 2026</td></tr>
+</table>
+
+![One minute with SAFAR: plan a trip, ask about it, see it in 3D and satellite, find a charger, and move the day around the rain.](docs/demo.gif)
+
+<p align="center"><a href="#what-it-does">What it does</a> | <a href="#run-it">Run it</a> | <a href="#how-it-works">How it works</a> | <a href="#tests">Tests</a> | <a href="#deploy">Deploy</a> | <a href="#limits">Limits</a></p>
+
+A planned day in India can be undone by one shower. SAFAR plans a trip hour by hour, puts the rain forecast on the same line as your stops, and offers a dry way through the day. It trades times first, so nothing is lost. If that cannot work, it suggests a real indoor place nearby. You accept every change, and you can undo it.
 
 ## What it does
 
 | | |
 |---|---|
-| **Plan** | Five questions, then a day-by-day plan made only from places that exist on the map. Respects listed opening hours. |
+| **Plan** | Answer a few questions or type one sentence: "2 days in Varanasi for a family of 4, 20k". Every stop is a place that exists on the map, open at that hour where hours are listed. |
 | **Rain check** | Compares each outdoor stop with the hourly forecast and proposes a trade or a swap. |
 | **Rain rehearsal** | Puts made-up rain on a day so you can see the replan work in dry weather. Always labelled. |
-| **Living weather** | The day drawn as a landscape: left is morning, right is evening, and rain falls only over the hours it is forecast for. Step through any hour to see its light, cloud and rain. |
-| **Photos** | Real photos for any town or sight in India, matched to the exact place and credited. Where nobody has published one, you see the spot from above, labelled. |
-| **One workspace** | On a wide screen the assistant, the plan and the live map sit side by side, so a change in one shows in the others. Each pin carries a photo, a time and a rain warning. |
-| **Map** | Interactive route with 3D and satellite views, EV chargers, live traffic with a TomTom key, and a hand-off to Google Maps. Press play to watch the day drive itself. |
+| **One workspace** | The assistant, the plan and the live map sit side by side, so a change in one shows in the others. |
+| **Map** | Driving route, street-level 3D, satellite with street names, EV chargers with directions, live traffic with a TomTom key. Press play to watch the day drive itself. |
+| **Photos** | Real, credited photos of the exact place, from Wikimedia. Where nobody has published one, you see the spot from above, labelled. |
 | **Budget** | Estimates become real numbers as you log what you pay. Shows where to cut if you are heading over. |
-| **Ask** | A chat beside the plan. Say "Plan 3 days in Hampi from 18 July for 4 people" and it builds the trip, with or without an AI key. Type or speak in English, Hindi, Kannada, Malayalam, Tamil or Telugu. Suggested changes wait for your approval. |
-| **Explore** | See where it is dry today, then browse any town's mapped places with filters and live counts. |
+| **Ask** | Works from the trip without an AI key, or with Gemini in English, Hindi, Kannada, Malayalam, Tamil and Telugu. Suggested changes wait for your approval. |
+| **Explore** | Browse any town's mapped places with filters and live counts. |
 | **Share and export** | A link that carries the whole trip, a calendar file, and print. |
 
-Works on phones, in light and dark, with a keyboard (`Ctrl` or `Cmd` + `K`, `j`, `k`) and with a screen reader.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/workspace.jpg" alt="A Varanasi trip: assistant, plan and live map side by side." /><br />Assistant, plan and map on one screen</td>
+    <td width="50%"><img src="docs/rain.jpg" alt="A rehearsed shower. Dashashwamedh Ghat has moved to the morning." /><br />The ghat moves to the morning, ahead of the rain</td>
+  </tr>
+  <tr>
+    <td><img src="docs/street-3d.jpg" alt="The route at street level in 3D." /><br />Street-level 3D</td>
+    <td><img src="docs/satellite.jpg" alt="The same route over satellite imagery with street names." /><br />Satellite with street names</td>
+  </tr>
+  <tr>
+    <td><img src="docs/home.jpg" alt="The home page over the tea hills of Munnar." /><br />Home, with live weather</td>
+    <td><img src="docs/dark.jpg" alt="The same workspace in the dark theme." /><br />Dark theme, map included</td>
+  </tr>
+</table>
 
-![A day's driving route through Mysuru on SAFAR's map style, with numbered stops.](docs/map.jpg)
+![Home, plan and map on a phone.](docs/phone.jpg)
+
+Works on phones, in light and dark, with a keyboard (`Ctrl` or `Cmd` + `K`, `j`, `k`) and with a screen reader.
 
 ## Run it
 
@@ -48,8 +79,8 @@ Copy `.env.example` to `.env`.
 | Key | Adds | Without it |
 |---|---|---|
 | `GEMINI_API_KEY` | AI planning and the assistant | Plans from map data. Simple questions are answered from the trip. |
-| `TOMTOM_API_KEY` | Live traffic in travel times | OSRM driving times, no traffic |
-| `GEOAPIFY_API_KEY` | A second source of places | OpenStreetMap |
+| `TOMTOM_API_KEY` | Live traffic in travel times, and many more chargers | OSRM driving times, chargers from OpenStreetMap |
+| `GEOAPIFY_API_KEY` | More places, faster | OpenStreetMap and Wikipedia |
 | `VITE_TOMTOM_MAP_KEY` | Traffic layer on the map | The map without a traffic layer |
 
 `VITE_` keys are visible in the browser. Use a separate TomTom key limited to Map Display and restrict it to your domain.
@@ -63,7 +94,7 @@ flowchart LR
     UI --> Store[(Trips in localStorage)]
   end
   UI --> API[Express API on Vercel]
-  API --> Places[OpenStreetMap or Geoapify]
+  API --> Places[OpenStreetMap, Wikipedia, Geoapify]
   UI --> Photos[Wikidata, Wikipedia, Commons]
   API --> Weather[Open-Meteo]
   API --> Routes[TomTom, then OSRM]
@@ -74,7 +105,7 @@ Choices worth knowing:
 
 - **The replan is code, not AI.** It runs in the browser, gives the same answer every time, and is covered by tests. See [`shared/rain.ts`](shared/rain.ts).
 - **The AI can only pick from real places.** It gets a list of mapped places with ids. An id it makes up is dropped before anyone sees it. See [`server/services/ai.ts`](server/services/ai.ts).
-- **Nothing is invented when a service fails.** Every fallback is another real source or a labelled estimate.
+- **Nothing is invented when a service fails.** Places come from several sources at once, so one can be down and the plan still works. If something may be missing, the plan says so.
 - **No database.** Trips stay in the browser, and a shared trip travels inside its link after the `#`, which is never sent to a server.
 
 ```
@@ -103,9 +134,10 @@ tests/     Unit, API and browser tests, plus a stand-in for outside services
 ```bash
 npx playwright install chromium   # once
 npm run check                     # lint, types, unit, API, build, browser tests
+npm run test:buttons              # presses every visible control on every screen, about 20 minutes
 ```
 
-The browser tests run the production server on desktop and phone sizes, in both themes, and include an accessibility scan of every screen.
+The browser tests run the production server on desktop and phone sizes, in both themes, and include an accessibility scan of every screen. What was checked, and what was not, is in [REPORT.md](REPORT.md).
 
 ## Deploy
 
@@ -113,7 +145,8 @@ Import the repository in Vercel. `vercel.json` has the settings. Add any keys un
 
 ## Limits
 
-- Places are as good as OpenStreetMap in that area. Small towns can be thin.
+- Places are as good as the open maps of that area. Small towns can be thin, and SAFAR says when they are.
+- Charging points are listed, not checked. SAFAR cannot tell whether a plug is free or working.
 - The forecast reaches about two weeks. Later trips are planned without a rain check until then.
 - Costs are estimates. SAFAR does not book anything.
 - Trips live in one browser until you share them.
@@ -121,6 +154,6 @@ Import the repository in Vercel. `vercel.json` has the settings. Add any keys un
 
 ## Credits
 
-Map data by [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Map tiles by [OpenFreeMap](https://openfreemap.org/). Photos from [Wikimedia Commons](https://commons.wikimedia.org/), credited where shown. Views from above by [Esri World Imagery](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9). The home page picture is by Joydeep Chakraborty, CC BY-SA 4.0. Weather by [Open-Meteo](https://open-meteo.com/). Motion by [GSAP](https://gsap.com/) and [Lenis](https://lenis.dev/). Icons by [Phosphor](https://phosphoricons.com/). Type is IBM Plex. Design notes are in [DESIGN.md](DESIGN.md), logo files in [`public/brand`](public/brand).
+Map data by [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Map tiles by [OpenFreeMap](https://openfreemap.org/). Backup place lookup by [Photon](https://photon.komoot.io/). Notable sights from [Wikipedia](https://en.wikipedia.org/). Photos from [Wikimedia Commons](https://commons.wikimedia.org/), credited where shown. Views from above by [Esri World Imagery](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9). The home page picture is by Joydeep Chakraborty, CC BY-SA 4.0. Weather by [Open-Meteo](https://open-meteo.com/). Motion by [GSAP](https://gsap.com/) and [Lenis](https://lenis.dev/). Icons by [Phosphor](https://phosphoricons.com/). Type is IBM Plex. Design notes are in [DESIGN.md](DESIGN.md), logo files in [`public/brand`](public/brand).
 
 MIT licence, see [LICENSE](LICENSE). The Smart India Hackathon and Jain University names and logos belong to their owners, are not covered by this licence, and do not imply endorsement.
