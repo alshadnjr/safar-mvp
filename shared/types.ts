@@ -140,6 +140,8 @@ export interface PlanResponse {
   trip: Trip;
   /** Why the plan was built without AI, when it was. */
   note?: string;
+  /** What the plan may be missing. */
+  caution?: string;
 }
 
 export const editSchema = z.discriminatedUnion('op', [

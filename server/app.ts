@@ -1,8 +1,8 @@
 import express, { type ErrorRequestHandler, type Request, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
-import { buildTrip, planFromPlaces } from '../shared/planner.js';
-import { planRequestSchema, pointSchema, tripSchema, type ApiError, type PlanResponse } from '../shared/types.js';
+import { buildTrip, planCaution, planFromPlaces } from '../shared/planner.js';
+import { planRequestSchema, pointSchema, tripSchema, type ApiError, type Day, type PlanResponse } from '../shared/types.js';
 import { aiReady, aiState, askAssistant, planWithAi } from './services/ai.js';
 import { searchDestinations } from './services/geocode.js';
 import { findChargers, findPlaces } from './services/places.js';
@@ -67,12 +67,15 @@ export const createApp = () => {
 
   app.post('/api/plan', costly, async (req: Request, res: Response) => {
     const request = body(planRequestSchema, req.body);
-    const { places } = await findPlaces(request.destination);
+    const { places, partial = false } = await findPlaces(request.destination);
+    const answer = (days: Day[], source: 'ai' | 'map', note?: string): void => {
+      const caution = planCaution(source === 'map' ? days : [], request.destination.name, request.pace, partial);
+      send(res, { trip: buildTrip(request, days, source), ...(note ? { note } : {}), ...(caution ? { caution } : {}) } satisfies PlanResponse);
+    };
     let note = aiState() === 'key_refused' ? 'Planned from map data, because Google refused the Gemini key.' : 'Planned from map data. Add a Gemini key on the server to plan with AI.';
     if (aiReady()) {
       try {
-        const days = await planWithAi(request, places);
-        return send(res, { trip: buildTrip(request, days, 'ai') } satisfies PlanResponse);
+        return answer(await planWithAi(request, places), 'ai');
       } catch (error) {
         console.warn('AI plan failed:', error instanceof Error ? error.message.slice(0, 200) : 'unknown');
         note = aiState() === 'key_refused' ? 'Google refused the Gemini key, so this was planned from map data.' : 'The AI planner did not answer, so this was planned from map data.';
@@ -80,7 +83,7 @@ export const createApp = () => {
     }
     const days = planFromPlaces(request, places);
     if (days.every((d) => d.stops.length === 0)) throw new HttpError(404, 'no_places', 'Too few mapped places here to build a plan. Try a larger town nearby.');
-    send(res, { trip: buildTrip(request, days, 'map'), note } satisfies PlanResponse);
+    answer(days, 'map', note);
   });
 
   app.post('/api/assistant', costly, async (req: Request, res: Response) => {

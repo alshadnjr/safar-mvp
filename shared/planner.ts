@@ -13,7 +13,9 @@ const SLOTS: Record<Pace, { start: string; minutes: number; food?: boolean }[]> 
 export const stopsPerDay = (pace: Pace): number => SLOTS[pace].length;
 
 const score = (place: Place, interests: Interest[]): number =>
-  place.weight + 3 * place.interests.filter((i) => interests.includes(i)).length;
+  place.weight + 3 * place.interests.filter((i) => interests.includes(i)).length
+  // A shop is worth a slot when somebody asked for shopping, or when nothing else is left.
+  - (place.kind === 'shop' && !place.interests.some((i) => interests.includes(i)) ? 4 : 0);
 
 /** Share of the budget held for beds and transport, which SAFAR does not book. */
 const ACTIVITY_SHARE = 0.45;
@@ -50,21 +52,38 @@ export const planFromPlaces = (request: PlanRequest, places: Place[]): Day[] => 
   const totalSlots = slots.length * request.days;
   const perStop = (request.budget * ACTIVITY_SHARE) / Math.max(1, totalSlots);
 
+  const sightSlots = slots.filter((s) => !s.food).length;
+
   return Array.from({ length: request.days }, (_, index) => {
+    // In a small town, share the sights out so the last day is not left empty.
+    let left = Math.min(sightSlots, Math.ceil(sights.length / (request.days - index)));
     const anchor = sights[0] ?? food[0];
     const date = addDays(request.startDate, index);
     const near = (list: Place[], slot: { start: string; minutes: number }): Place | undefined =>
       anchor && list.filter((p) => !hoursProblem(slot, p.hours, date)).slice(0, 30).sort((a, b) => kmBetween(anchor, a) - score(a, request.interests) * 0.6 - (kmBetween(anchor, b) - score(b, request.interests) * 0.6))[0];
     const stops: Stop[] = [];
     for (const slot of slots) {
+      if (!slot.food && left === 0) continue;
       const pick = near(slot.food ? food : sights, slot);
       if (!pick) continue;
       if (slot.food) food = food.filter((p) => p.id !== pick.id);
-      else sights = sights.filter((p) => p.id !== pick.id);
+      else {
+        sights = sights.filter((p) => p.id !== pick.id);
+        left -= 1;
+      }
       stops.push(stopFromPlace(pick, slot.start, slot.minutes, roundCost(perStop * (slot.food ? 1.4 : 0.8))));
     }
     return { date, stops };
   });
+};
+
+/** Said out loud when the map has less than the trip needs, so a short day is never a surprise. */
+export const planCaution = (days: Day[], town: string, pace: Pace, partial: boolean): string | undefined => {
+  const said = [
+    ...(days.some((d) => d.stops.length < stopsPerDay(pace)) ? [`Few places are mapped around ${town}, so some days are short. Add stops you know, or take fewer days.`] : []),
+    ...(partial ? ['One map service did not answer, so some places may be missing. Planning again in a few minutes may find more.'] : []),
+  ];
+  return said.length ? said.join(' ') : undefined;
 };
 
 export const buildTrip = (request: PlanRequest, days: Day[], source: Trip['source']): Trip => {

@@ -51,12 +51,12 @@ export const planFromSentence = async (text: string, said = text): Promise<{ tri
     if (destination) break;
   }
   if (!destination) return { missing: request.places[0] ?? '' };
-  const { trip } = await api.plan({ destination, startDate: request.startDate, days: request.days, people: request.people, pace: 'steady', interests: request.interests, budget: request.budget });
+  const { trip, caution } = await api.plan({ destination, startDate: request.startDate, days: request.days, people: request.people, pace: 'steady', interests: request.interests, budget: request.budget });
   saveTrip(trip);
   const guess = request.assumed.length ? ` You did not say, so I assumed ${request.assumed.length > 1 ? `${request.assumed.slice(0, -1).join(', ')} and ${request.assumed.at(-1)}` : request.assumed[0]}.` : '';
   saveChat(trip.id, [
     { id: 1, role: 'user', text: said },
-    { id: 2, role: 'assistant', text: `Here is a plan for ${trip.days.length === 1 ? 'one day' : `${trip.days.length} days`} in ${trip.destination.name}, for ${trip.people} within ${formatMoney(trip.budget)}.${guess}`, plan: true },
+    { id: 2, role: 'assistant', text: `Here is a plan for ${trip.days.length === 1 ? 'one day' : `${trip.days.length} days`} in ${trip.destination.name}, for ${trip.people} within ${formatMoney(trip.budget)}.${guess}${caution ? ` ${caution}` : ''}`, plan: true },
   ]);
   return { trip };
 };

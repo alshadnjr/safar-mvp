@@ -63,13 +63,15 @@ export const classify = (tags: Record<string, string>): Class | undefined => RUL
 
 const safeUrl = (value: string | undefined): string | undefined => (value && /^https?:\/\//i.test(value) && value.length < 300 ? value : undefined);
 
+/** Tagged as sights, but the name alone tells a visitor nothing. */
+const NAMELESS = /^(lake|sunrise|sunset|sun ?set point|sun ?rise point|view ?point|park|garden|temple|beach|waterfall|fish market|market|play ?ground|children'?s? park|\d+)$/i;
 const plain = (name: string): string => name.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '');
 
 /** The same item, or the same name close by, is one place mapped twice. A park's middle can lie far outside the search, so those go. */
 const tidy = (places: Place[], centre: Point, radius = RADIUS): Place[] => {
   const kept: Place[] = [];
   const near = (p: Place): number => Math.max(0, 3 - kmBetween(centre, p) / 5);
-  for (const place of places.filter((p) => kmBetween(centre, p) <= (radius / 1000) * 1.2).sort((a, b) => b.weight + near(b) - (a.weight + near(a)))) {
+  for (const place of places.filter((p) => !NAMELESS.test(p.name.trim()) && kmBetween(centre, p) <= (radius / 1000) * 1.2).sort((a, b) => b.weight + near(b) - (a.weight + near(a)))) {
     const same = kept.find((k) => (k.wikidata !== undefined && k.wikidata === place.wikidata) || (plain(k.name) === plain(place.name) && kmBetween(k, place) < 0.4));
     if (same) {
       // One source knows the hours, another the article. Keep both facts.
@@ -106,8 +108,6 @@ nwr${at}[name][shop~"^(craft|art|gift)$"];
 nwr(around:6000,${lat},${lon})[name][amenity~"^(restaurant|cafe)$"];out center tags 90;`;
 };
 
-/** Tagged as sights, but the name alone tells a visitor nothing. */
-const NAMELESS = /^(lake|sunrise|sunset|sun ?set point|sun ?rise point|view ?point|park|garden|temple|beach|waterfall|fish market|market|play ?ground|children'?s? park|\d+)$/i;
 const itemId = (value: string | undefined): string | undefined => /Q\d{1,12}/.exec(value ?? '')?.[0];
 
 const LODGING = /^(hotel|guest_house|hostel|motel|apartment|resort)$/;
@@ -124,7 +124,7 @@ const fromOverpass = async (centre: Point, radius: number, longest = 12_000): Pr
         const lon = el.lon ?? el.center?.lon;
         const kind = classify(tags);
         const name = tags['name:en'] ?? tags.name;
-        if (!kind || !name || lat === undefined || lon === undefined || tags.access === 'private' || LODGING.test(tags.tourism ?? '') || NAMELESS.test(name.trim())) return [];
+        if (!kind || !name || lat === undefined || lon === undefined || tags.access === 'private' || LODGING.test(tags.tourism ?? '')) return [];
         const address = [tags['addr:street'], tags['addr:suburb'], tags['addr:city']].filter(Boolean).join(', ');
         const weight = (tags.wikidata && kind.kind !== 'shop' ? 3 : 0) + (tags.wikipedia ? 2 : 0) + (tags.website ? 1 : 0) + (tags.opening_hours ? 1 : 0) + (kind.category === 'Park' && !tags.wikidata ? -2 : 0);
         return [{ id: `osm:${el.type}/${el.id}`, name: name.slice(0, 160), ...kind, address: address.slice(0, 300) || undefined, hours: tags.opening_hours?.slice(0, 200), website: safeUrl(tags.website), wikidata: itemId(tags.wikidata), lat, lon, weight }];

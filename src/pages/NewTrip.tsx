@@ -82,10 +82,10 @@ export const NewTrip = () => {
     setState('building');
     setProblem('');
     try {
-      const { trip, note } = await api.plan({ ...draft, destination: draft.destination });
+      const { trip, note, caution } = await api.plan({ ...draft, destination: draft.destination });
       saveTrip(trip);
       try { sessionStorage.removeItem(KEY); } catch { /* Same as above. */ }
-      if (note) toast(note);
+      if (caution ?? note) toast([caution, note].filter(Boolean).join(' '));
       void navigate(`/trip/${trip.id}`, { replace: true, viewTransition: true });
     } catch (error) {
       setProblem(error instanceof RequestError ? error.message : 'The plan could not be built. Try again.');
