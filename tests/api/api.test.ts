@@ -39,6 +39,9 @@ describe('destinations', () => {
     expect((await request(app).get('/api/destinations?q=mys').expect(200)).body.results).toHaveLength(1);
     await request(app).get('/api/destinations?q=paris').expect(502);
   });
+  it.each([['dharamshala', 'Himachal Pradesh, India'], ['puri', 'Odisha, India'], ['kota', 'Rajasthan, India'], ['trivandrum', 'Kerala, India']])('sends %s to the place people mean', async (q, region) => {
+    expect((await request(app).get(`/api/destinations?q=${q}`).expect(200)).body.results[0].region).toBe(region);
+  });
   it('knows Coorg by its common name', async () => {
     const res = await request(app).get('/api/destinations?q=coorg').expect(200);
     expect(res.body.results[0]).toMatchObject({ name: 'Coorg', lat: 12.4208 });
@@ -76,6 +79,11 @@ describe('places', () => {
     const res = await request(app).get('/api/chargers?lat=12.2979&lon=76.6393').expect(200);
     expect(res.body.chargers).toEqual([{ id: 'node/30', name: 'Tata Power', lat: 12.309, lon: 76.65 }]);
   });
+  it('adds TomTom chargers and drops the one both maps know', async () => {
+    vi.stubEnv('TOMTOM_API_KEY', 'test');
+    const res = await request(app).get('/api/chargers?lat=12.35&lon=76.6393').expect(200);
+    expect(res.body.chargers.map((c: { name: string }) => c.name).sort()).toEqual(['Ather Grid', 'Tata Power Mysuru']);
+  });
   it('rejects impossible coordinates', () => request(app).get('/api/places?lat=300&lon=1').expect(400));
 });
 
@@ -100,6 +108,10 @@ describe('photos', () => {
   });
   it('knows an article about a town from one that only mentions it', () => {
     expect(['Manali, Himachal Pradesh', 'Jagannath Temple, Puri', 'Puri (city)', 'Leh\u2013Manali Highway', 'Manali Sanctuary'].map((t, i) => isAbout(t, i === 1 || i === 2 ? 'Puri' : 'Manali'))).toEqual([true, true, true, false, false]);
+  });
+  it('waits and asks again when the photo search is busy', async () => {
+    stub.state.busy = 2;
+    expect((await photo('Patient Place')).body.photo.url).toContain('Patient%20Place');
   });
   it('does not remember a busy search as a missing photo', async () => {
     stub.state.down.add('commons-search');

@@ -7,7 +7,14 @@ import { fetchJson, UpstreamError } from '../upstream.js';
 
 const DEFAULT_MODELS = 'gemini-3.8-flash,gemini-3.6-flash,gemini-flash-latest';
 
-export const aiReady = (): boolean => Boolean(process.env.GEMINI_API_KEY?.trim());
+/** The key Google last refused. Asking again with it would only make every plan slower. */
+let refused = '';
+export type AiState = 'on' | 'no_key' | 'key_refused';
+export const aiState = (): AiState => {
+  const key = process.env.GEMINI_API_KEY?.trim();
+  return !key ? 'no_key' : key === refused ? 'key_refused' : 'on';
+};
+export const aiReady = (): boolean => aiState() === 'on';
 
 const reply = z.object({ candidates: z.array(z.object({ content: z.object({ parts: z.array(z.object({ text: z.string().optional(), thought: z.boolean().optional() })) }) })).min(1) });
 
@@ -33,7 +40,10 @@ const askGemini = async <T>(system: string, contents: { role: 'user' | 'model'; 
       failure = error;
       console.warn(`Gemini model ${model} failed:`, error instanceof UpstreamError ? error.message : 'unusable answer');
       // A rejected key is rejected for every model.
-      if (error instanceof UpstreamError && (error.status === 401 || error.status === 403)) break;
+      if (error instanceof UpstreamError && (error.status === 401 || error.status === 403)) {
+        refused = key;
+        break;
+      }
     }
   }
   throw failure;

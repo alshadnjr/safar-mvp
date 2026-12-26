@@ -7,20 +7,21 @@ import { INDIA } from './india.js';
 const cache = createCache<Destination[]>(24 * 3600_000);
 
 const openMeteo = z.object({
-  results: z.array(z.object({ name: z.string(), latitude: z.number(), longitude: z.number(), country: z.string().optional(), admin1: z.string().optional(), admin2: z.string().optional() })).optional(),
+  results: z.array(z.object({ name: z.string(), latitude: z.number(), longitude: z.number(), country: z.string().optional(), population: z.number().optional(), admin1: z.string().optional(), admin2: z.string().optional() })).optional(),
 });
 const nominatim = z.array(z.object({ lat: z.coerce.number(), lon: z.coerce.number(), name: z.string(), display_name: z.string() }));
 
 const search = async (query: string): Promise<Destination[]> => {
-  const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=8&language=en&format=json`;
+  const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=20&language=en&format=json`;
   const { results = [] } = openMeteo.parse(await fetchJson('Place search', url, { timeoutMs: 6000 }));
-  return results.map((r) => ({ name: r.name, region: [r.admin2, r.admin1, r.country].filter((x, i, all) => x && x !== r.name && all.indexOf(x) === i).join(', '), lat: r.latitude, lon: r.longitude }));
+  // Many villages share a famous name, so the larger place comes first.
+  return results.sort((a, b) => (b.population ?? 0) - (a.population ?? 0)).map((r) => ({ name: r.name, region: [r.admin2, r.admin1, r.country].filter((x, i, all) => x && x !== r.name && all.indexOf(x) === i).join(', '), lat: r.latitude, lon: r.longitude }));
 };
 
 const known = (query: string): Destination[] => INDIA.flatMap(([names, region, lat, lon]) => {
-  const name = names.find((n) => n.toLowerCase().startsWith(query));
+  const name = names.find((n) => n.toLowerCase() === query) ?? names.find((n) => n.toLowerCase().startsWith(query));
   return name ? [{ name, region: `${region}, India`, lat, lon }] : [];
-});
+}).sort((a, b) => Number(b.name.toLowerCase() === query) - Number(a.name.toLowerCase() === query)).slice(0, 5);
 
 /**
  * Well-known Indian destinations are matched first from a fixed list. The open index files "Goa" under

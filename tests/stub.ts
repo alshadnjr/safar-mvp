@@ -28,7 +28,7 @@ export const ELEMENTS = [
   node(99, '<img src=x onerror=alert(1)>', 12.3, 76.65, { tourism: 'museum', website: 'javascript:alert(1)' }),
 ];
 
-export interface StubState { down: Set<string>; calls: string[]; gemini: string; geminiStatus: number; wetHours: [number, number] }
+export interface StubState { down: Set<string>; calls: string[]; gemini: string; geminiStatus: number; wetHours: [number, number]; busy: number }
 
 const hourly = (from: string, to: string, [start, end]: [number, number]) => {
   const out = { time: [] as string[], temperature_2m: [] as number[], precipitation_probability: [] as number[], precipitation: [] as number[], weather_code: [] as number[], cloud_cover: [] as number[] };
@@ -47,7 +47,7 @@ const hourly = (from: string, to: string, [start, end]: [number, number]) => {
 };
 
 export const startStub = (port = 0): Promise<{ url: string; state: StubState; close: () => Promise<void> }> => {
-  const state: StubState = { down: new Set(), calls: [], gemini: '', geminiStatus: 200, wetHours: [14, 18] };
+  const state: StubState = { down: new Set(), calls: [], gemini: '', geminiStatus: 200, wetHours: [14, 18], busy: 0 };
   const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://stub');
     const [, host = '', ...rest] = url.pathname.split('/');
@@ -78,6 +78,7 @@ export const startStub = (port = 0): Promise<{ url: string; state: StubState; cl
     }
     if (host === 'commons.wikimedia.org') {
       // What the live search answers when it is overloaded, seen on 26 December 2026.
+      if (state.busy > 0) { state.busy--; return json({ error: { code: 'cirrussearch-too-busy-error' } }); }
       if (state.down.has('commons-search')) return json({ error: { code: 'cirrussearch-too-busy-error', info: 'Search is currently too busy.' } });
       const query = url.searchParams.get('gsrsearch') ?? '';
       const name = /^"([^"]+)"/.exec(query)?.[1] ?? query.split(' filetype')[0] ?? '';
@@ -91,6 +92,7 @@ export const startStub = (port = 0): Promise<{ url: string; state: StubState; cl
       const points = (rest.at(-1) ?? '').split(';').map((p) => p.split(',').map(Number) as [number, number]);
       return json({ routes: [{ legs: points.slice(1).map((to, i) => ({ distance: 3200, duration: 660, steps: [{ geometry: { coordinates: [points[i], to] } }] })) }] });
     }
+    if (host === 'api.tomtom.com' && path.includes('nearbySearch')) return json({ results: [{ id: 'T1', poi: { name: 'Ather Grid' }, position: { lat: 12.31, lon: 76.66 } }, { id: 'T2', poi: { name: 'Tata Power Mysuru' }, position: { lat: 12.3091, lon: 76.6501 } }] });
     if (host === 'api.tomtom.com') {
       const points = (rest[3] ?? '').split(':').map((p) => p.split(',').map(Number) as [number, number]);
       return json({ routes: [{ legs: points.slice(1).map((to, i) => ({ summary: { lengthInMeters: 4000, travelTimeInSeconds: 1200, trafficDelayInSeconds: 420 }, points: [points[i], to].map((p) => ({ latitude: p?.[0], longitude: p?.[1] })) })) }] });

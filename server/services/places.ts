@@ -55,12 +55,14 @@ export const classify = (tags: Record<string, string>): Class | undefined => RUL
 
 const safeUrl = (value: string | undefined): string | undefined => (value && /^https?:\/\//i.test(value) && value.length < 300 ? value : undefined);
 
-/** Same name within 300 m is the same place mapped twice. */
-const tidy = (places: Place[], centre: Point): Place[] => {
+const plain = (name: string): string => name.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '');
+
+/** The same item, or the same name close by, is one place mapped twice. A park's middle can lie far outside the search, so those go. */
+const tidy = (places: Place[], centre: Point, radius = RADIUS): Place[] => {
   const kept: Place[] = [];
   const near = (p: Place): number => Math.max(0, 3 - kmBetween(centre, p) / 5);
-  for (const place of [...places].sort((a, b) => b.weight + near(b) - (a.weight + near(a)))) {
-    if (kept.some((k) => k.name.toLowerCase() === place.name.toLowerCase() && kmBetween(k, place) < 0.3)) continue;
+  for (const place of places.filter((p) => kmBetween(centre, p) <= (radius / 1000) * 1.2).sort((a, b) => b.weight + near(b) - (a.weight + near(a)))) {
+    if (kept.some((k) => (k.wikidata !== undefined && k.wikidata === place.wikidata) || (plain(k.name) === plain(place.name) && kmBetween(k, place) < 0.4))) continue;
     kept.push(place);
   }
   const food = kept.filter((p) => p.kind === 'food').slice(0, 50);
@@ -147,39 +149,57 @@ const fromGeoapify = async (centre: Point, key: string): Promise<Place[]> => {
   });
 };
 
-/** Real mapped places or an error. There is no invented fallback list. */
+/**
+ * Real mapped places or an error. There is no invented fallback list.
+ * Both sources are asked, because each misses sights the other has: Geoapify returned Puri without the Jagannath Temple.
+ */
 export const findPlaces = (centre: Point): Promise<PlacesResponse> =>
   cache(`${centre.lat.toFixed(2)},${centre.lon.toFixed(2)}`, async () => {
     const key = process.env.GEOAPIFY_API_KEY?.trim();
-    if (key) {
-      try {
-        const places = tidy(await fromGeoapify(centre, key), centre);
-        if (places.length >= 12) return { places, source: 'geoapify' };
-      } catch (error) {
-        console.warn('Geoapify failed, using OpenStreetMap:', error instanceof Error ? error.name : 'unknown');
-      }
-    }
-    let places = tidy(await fromOverpass(centre, RADIUS), centre);
+    const [map, geo] = await Promise.allSettled([fromOverpass(centre, RADIUS, key ? 9000 : 12_000), key ? fromGeoapify(centre, key) : Promise.resolve([])]);
+    if (geo.status === 'rejected') console.warn('Geoapify failed, using OpenStreetMap:', geo.reason instanceof Error ? geo.reason.name : 'unknown');
+    const mapped = map.status === 'fulfilled' ? map.value : [];
+    const extra = geo.status === 'fulfilled' ? geo.value : [];
+    if (mapped.length + extra.length === 0 && map.status === 'rejected') throw map.reason;
+    let places = tidy([...mapped, ...extra], centre);
     if (places.filter((p) => p.kind !== 'food').length < SPARSE) {
       // Hill districts spread their sights out. A failed second look is no reason to lose the first.
-      places = tidy(await fromOverpass(centre, WIDE_RADIUS, 4000).catch(() => places), centre);
+      const wider = await fromOverpass(centre, WIDE_RADIUS, 4000).catch(() => []);
+      if (wider.length) places = tidy([...places, ...wider], centre, WIDE_RADIUS);
     }
     // Thrown so an empty answer is never cached for a day.
     if (places.length === 0) throw new UpstreamError('OpenStreetMap places', 404, 'No mapped places found here');
-    return { places, source: 'openstreetmap' };
-  });
+    return { places, source: extra.length ? 'geoapify' : 'openstreetmap', ...(map.status === 'rejected' ? { partial: true } : {}) };
+  }, (found) => !found.partial);
 
 const chargers = createCache<Charger[]>(24 * 3600_000);
 
-/** Mapped charging points. OpenStreetMap does not know whether a plug is free, so we do not say. */
+const tomtomStations = z.object({ results: z.array(z.object({ id: z.string(), poi: z.object({ name: z.string() }), position: z.object({ lat: z.number(), lon: z.number() }) })) });
+
+const chargersFromTomTom = async (centre: Point, key: string): Promise<Charger[]> => {
+  const url = `https://api.tomtom.com/search/2/nearbySearch/.json?lat=${centre.lat}&lon=${centre.lon}&radius=20000&categorySet=7309&limit=100&key=${encodeURIComponent(key)}`;
+  return tomtomStations.parse(await fetchJson('TomTom', url)).results.map((r) => ({ id: `tomtom/${r.id}`.slice(0, 120), name: r.poi.name.slice(0, 160), lat: r.position.lat, lon: r.position.lon }));
+};
+const chargersFromMap = async (centre: Point): Promise<Charger[]> => {
+  const query = `[out:json][timeout:15];nwr(around:20000,${centre.lat},${centre.lon})[amenity=charging_station];out center tags 100;`;
+  const data = overpassSchema.parse(await fetchJson('OpenStreetMap places', 'https://overpass-api.de/api/interpreter', { method: 'POST', body: `data=${encodeURIComponent(query)}`, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeoutMs: 15_000 }));
+  return data.elements.flatMap((el): Charger[] => {
+    const lat = el.lat ?? el.center?.lat;
+    const lon = el.lon ?? el.center?.lon;
+    if (lat === undefined || lon === undefined || el.tags?.amenity !== 'charging_station') return [];
+    return [{ id: `${el.type}/${el.id}`, name: (el.tags.name ?? el.tags.operator ?? 'Charging point').slice(0, 160), lat, lon }];
+  });
+};
+
+/** Charging points from both maps, since neither knows them all. Neither says whether a plug is free, so we do not. */
 export const findChargers = (centre: Point): Promise<Charger[]> =>
   chargers(`${centre.lat.toFixed(2)},${centre.lon.toFixed(2)}`, async () => {
-    const query = `[out:json][timeout:15];nwr(around:20000,${centre.lat},${centre.lon})[amenity=charging_station];out center tags 60;`;
-    const data = overpassSchema.parse(await fetchJson('OpenStreetMap places', 'https://overpass-api.de/api/interpreter', { method: 'POST', body: `data=${encodeURIComponent(query)}`, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeoutMs: 15_000 }));
-    return data.elements.flatMap((el): Charger[] => {
-      const lat = el.lat ?? el.center?.lat;
-      const lon = el.lon ?? el.center?.lon;
-      if (lat === undefined || lon === undefined || el.tags?.amenity !== 'charging_station') return [];
-      return [{ id: `${el.type}/${el.id}`, name: (el.tags.name ?? el.tags.operator ?? 'Charging point').slice(0, 160), lat, lon }];
-    });
+    const key = process.env.TOMTOM_API_KEY?.trim();
+    const answers = await Promise.allSettled([...(key ? [chargersFromTomTom(centre, key)] : []), chargersFromMap(centre)]);
+    const found = answers.flatMap((a) => (a.status === 'fulfilled' ? a.value : []));
+    const failed = answers.find((a) => a.status === 'rejected');
+    if (found.length === 0 && failed) throw failed.reason;
+    const kept: Charger[] = [];
+    for (const c of found) if (!kept.some((k) => kmBetween(k, c) < 0.06)) kept.push(c);
+    return kept.sort((a, b) => kmBetween(centre, a) - kmBetween(centre, b)).slice(0, 120);
   });

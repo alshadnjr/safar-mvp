@@ -130,7 +130,7 @@ export const AskTab = ({ trip, forecast, places, onClose, onPick }: { trip: Trip
           <button type="submit" className="button" disabled={!text.trim() || Boolean(busy)} aria-label="Send"><PaperPlaneRight aria-hidden="true" weight="fill" /></button>
         </div>
       </form>
-      <p className="hint">{ai ? 'Your trip and question are sent to Google Gemini. ' : health.data ? 'The AI assistant is off because this server has no Gemini key. New trips still work, and questions are answered from the trip, in English. ' : ''}{mic.supported && 'Voice uses your browser, which may send audio to its maker.'}</p>
+      <p className="hint">{ai ? 'Your trip and question are sent to Google Gemini. ' : health.data ? `The AI assistant is off because ${health.data.aiState === 'key_refused' ? 'Google refused the Gemini key on this server' : 'this server has no Gemini key'}. New trips still work, and questions are answered from the trip, in English. ` : ''}{mic.supported && 'Voice uses your browser, which may send audio to its maker.'}</p>
     </div>
   );
 };

@@ -42,9 +42,17 @@ export const usePhoto = (subject: Subject, { seen = true, wide = false } = {}): 
   // A cafe or a hotel is rarely photographed by name, so those go straight to the view from above.
   const ask = seen && point && !known && kind !== 'food' && kind !== 'stay';
   const { data, error } = useQuery(ask ? `photo ${wide} ${name} ${lat?.toFixed(3)},${lon?.toFixed(3)}` : null, () => api.photo(name, point as Point, { wikidata, wide }));
+  // A slow answer shows the view from above meanwhile, and the photo takes over when it comes.
+  const waiting = Boolean(ask && !data && !error);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setSlow(true), 2500);
+    return () => clearTimeout(timer);
+  }, [waiting]);
   if (known) return known;
   if (!point) return null;
-  if (ask && !data && !error) return undefined;
+  if (waiting && !slow) return undefined;
   return seen ? (data?.photo ?? fromAbove(point, wide)) : undefined;
 };
 

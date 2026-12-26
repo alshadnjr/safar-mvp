@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { kmBetween } from '../../shared/geo.js';
 import { pointSchema, type Photo, type Point } from '../../shared/types.js';
-import { createCache, fetchJson, UpstreamError } from '../upstream.js';
+import { createCache, createQueue, fetchJson, pause, UpstreamError } from '../upstream.js';
 
 const cache = createCache<Photo | null>(7 * 24 * 3600_000, 1000);
 
@@ -45,14 +45,27 @@ interface Ask {
 }
 type Page = z.infer<typeof schema>['query'] extends infer Q ? NonNullable<Q> extends { pages: (infer P)[] } ? P : never : never;
 
+/** Wikimedia turns people away who search more than a couple of things at once. Seen live on 27 December 2026. */
+const searching = createQueue(2);
+const BUSY_WAITS = [700, 1800, 3500];
+
 const commons = async (params: Record<string, string>, width: number): Promise<Page[]> => {
-  const data = await fetchJson('Wikimedia Commons', `https://commons.wikimedia.org/w/api.php?${new URLSearchParams({
+  const url = `https://commons.wikimedia.org/w/api.php?${new URLSearchParams({
     action: 'query', format: 'json', formatversion: '2', ...params,
     prop: 'imageinfo', iiprop: 'url|size|extmetadata', iiurlwidth: String(width), iiextmetadatafilter: 'Artist|LicenseShortName',
-  }).toString()}`);
-  // A busy search answers 200 with an error inside. Passing that on as "no photo" would be cached for a week.
-  if (typeof data === 'object' && data !== null && 'error' in data) throw new UpstreamError('Wikimedia Commons', 503, 'Wikimedia Commons is busy');
-  return schema.parse(data).query?.pages ?? [];
+  }).toString()}`;
+  const ask = async (): Promise<Page[]> => {
+    for (let attempt = 0; ; attempt++) {
+      // A busy search answers 200 with an error inside. Passing that on as "no photo" would be cached for a week.
+      const data = await fetchJson('Wikimedia Commons', url).catch((error: unknown) => { if (error instanceof UpstreamError && error.status === 429) return { error: 'busy' }; throw error; });
+      if (typeof data !== 'object' || data === null || !('error' in data)) return schema.parse(data).query?.pages ?? [];
+      const wait = BUSY_WAITS[attempt];
+      if (wait === undefined) throw new UpstreamError('Wikimedia Commons', 503, 'Wikimedia Commons is busy');
+      await pause(wait);
+    }
+  };
+  // Looking up a file by name does not touch the search service, so it need not queue.
+  return 'titles' in params ? ask() : searching(ask);
 };
 
 /** No stated licence or an unexpected address means no use. */
@@ -86,13 +99,15 @@ export const isAbout = (title: string, town: string): boolean => {
 
 /** The lead picture of the town's own article. Coordinates must agree, so Leh is never some other Leh. */
 const townPhoto = async (name: string, point: Point): Promise<Photo | null> => {
-  const ask = async (params: Record<string, string>) => {
-    const data = articles.parse(await fetchJson('Wikipedia', `https://en.wikipedia.org/w/api.php?${new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', ...params, prop: 'pageimages|coordinates', piprop: 'name', pilicense: 'free', pilimit: '10', colimit: '10' }).toString()}`));
+  const ask = async (params: Record<string, string>, host = 'en.wikipedia.org') => {
+    const data = articles.parse(await fetchJson('Wikipedia', `https://${host}/w/api.php?${new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', ...params, prop: 'pageimages|coordinates', piprop: 'name', pilicense: 'free', pilimit: '10', colimit: '10' }).toString()}`));
     return (data.query?.pages ?? []).filter((p) => p.pageimage && /\.(jpe?g|png|webp)$/i.test(p.pageimage) && p.coordinates?.[0] && kmBetween(p.coordinates[0], point) < 60).sort((a, b) => a.index - b.index);
   };
   const clean = name.replace(/["\\|]/g, ' ').trim();
   const found = [...await ask({ titles: clean, redirects: '1' }), ...(await ask({ generator: 'search', gsrsearch: `intitle:"${clean}" nearcoord:40km,${point.lat.toFixed(4)},${point.lon.toFixed(4)}`, gsrlimit: '10' })).filter((p) => isAbout(p.title, clean)).sort((a, b) => Number(b.title.toLowerCase().startsWith(clean.toLowerCase())) - Number(a.title.toLowerCase().startsWith(clean.toLowerCase())))];
-  for (const { pageimage } of found.slice(0, 3)) {
+  // The travel guide often has a picture where the encyclopedia shows a collage.
+  found.push(...await ask({ titles: clean, redirects: '1' }, 'en.wikivoyage.org').catch(() => []));
+  for (const { pageimage } of found.slice(0, 5)) {
     const [page] = await commons({ titles: `File:${pageimage}` }, 1920);
     const photo = page ? toPhoto(page) : null;
     if (photo && photo.width >= 900 && photo.width / photo.height > 1.1) return photo;

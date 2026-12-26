@@ -29,7 +29,7 @@ const call = async <T>(path: string, body?: unknown, signal?: AbortSignal): Prom
 const at = (p: Point): string => `lat=${p.lat.toFixed(4)}&lon=${p.lon.toFixed(4)}`;
 
 export const api = {
-  health: () => call<{ ai: boolean; traffic: boolean; places: string }>('/health'),
+  health: () => call<{ ai: boolean; aiState?: 'on' | 'no_key' | 'key_refused'; traffic: boolean; places: string }>('/health'),
   destinations: (q: string, signal?: AbortSignal) => call<{ results: Destination[] }>(`/destinations?q=${encodeURIComponent(q)}`, undefined, signal),
   places: (p: Point) => call<PlacesResponse>(`/places?${at(p)}`),
   photo: (name: string, p: Point, { wikidata, wide }: { wikidata?: string | undefined; wide?: boolean } = {}) => call<{ photo: Photo | null }>(`/photo?name=${encodeURIComponent(name.slice(0, 160))}&${at(p)}${wikidata ? `&wikidata=${wikidata}` : ''}${wide ? '&wide=1' : ''}`),

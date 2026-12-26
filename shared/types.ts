@@ -133,6 +133,8 @@ export interface RouteResponse {
 export interface PlacesResponse {
   places: Place[];
   source: 'geoapify' | 'openstreetmap';
+  /** One source did not answer, so this is not kept for long. */
+  partial?: boolean;
 }
 export interface PlanResponse {
   trip: Trip;
