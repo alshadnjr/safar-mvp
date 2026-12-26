@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { hasPoint, kmBetween } from '../../shared/geo';
 import type { Destination, Kind, Photo as PhotoData, Point } from '../../shared/types';
-import { api, useQuery } from '../lib/api';
+import { useQuery } from '../lib/api';
 import { FEATURED, SAMPLE_PHOTOS } from '../lib/featured';
+import { photoOf } from '../lib/photos';
 import { RainOverlay } from '../scene/RainOverlay';
 import { KIND_ICON } from './bits';
 
@@ -41,7 +42,7 @@ export const usePhoto = (subject: Subject, { seen = true, wide = false } = {}): 
   const known = !point ? undefined : wide ? FEATURED.find((f) => kmBetween(f, point) < 20)?.photo : kmBetween(point, { lat: 12.3, lon: 76.65 }) < 15 ? SAMPLE_PHOTOS[name] : undefined;
   // A cafe or a hotel is rarely photographed by name, so those go straight to the view from above.
   const ask = seen && point && !known && kind !== 'food' && kind !== 'stay';
-  const { data, error } = useQuery(ask ? `photo ${wide} ${name} ${lat?.toFixed(3)},${lon?.toFixed(3)}` : null, () => api.photo(name, point as Point, { wikidata, wide }));
+  const { data, error } = useQuery(ask ? `photo ${wide} ${name} ${lat?.toFixed(3)},${lon?.toFixed(3)}` : null, () => photoOf({ name, point: point as Point, wikidata, wide }));
   // A slow answer shows the view from above meanwhile, and the photo takes over when it comes.
   const waiting = Boolean(ask && !data && !error);
   const [slow, setSlow] = useState(false);

@@ -4,6 +4,12 @@ import { expect, test, type Page } from '@playwright/test';
 test.beforeEach(async ({ page }) => {
   // Map backgrounds come from the internet; the tests do not depend on them.
   await page.route(/openfreemap|arcgisonline|api\.tomtom\.com/, (r) => r.abort());
+  // The browser asks Wikimedia itself, so those questions go to the same stand-in the server uses.
+  await page.route(/(commons\.wikimedia|www\.wikidata|en\.wikipedia|en\.wikivoyage)\.org\/w\/api/, async (r) => {
+    const url = new URL(r.request().url());
+    const answer = await page.request.get(`http://127.0.0.1:4999/${url.host}${url.pathname}${url.search}`).catch(() => null);
+    await (answer ? r.fulfill({ json: await answer.json(), headers: { 'Access-Control-Allow-Origin': '*' } }) : r.abort()).catch(() => undefined);
+  });
   await page.route(/thumb\.wikimedia/, (r) => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64"><path fill="#6fa8a3" d="M0 0h96v64H0z"/></svg>' }));
 });
 const openSample = async (page: Page): Promise<void> => {

@@ -64,7 +64,7 @@ flowchart LR
   end
   UI --> API[Express API on Vercel]
   API --> Places[OpenStreetMap or Geoapify]
-  API --> Photos[Wikidata, Wikipedia, Commons]
+  UI --> Photos[Wikidata, Wikipedia, Commons]
   API --> Weather[Open-Meteo]
   API --> Routes[TomTom, then OSRM]
   API --> AI[Gemini]
@@ -92,7 +92,6 @@ tests/     Unit, API and browser tests, plus a stand-in for outside services
 | `GET /api/health` | Which optional services are set up |
 | `GET /api/destinations?q=` | Towns matching a name |
 | `GET /api/places?lat=&lon=` | Mapped places nearby |
-| `GET /api/photo?name=&lat=&lon=&wikidata=&wide=` | A credited photo of a sight, or of a town with `wide=1`, or none |
 | `GET /api/chargers?lat=&lon=` | Mapped EV charging points |
 | `GET /api/forecast?lat=&lon=&from=&days=` | Hourly rain, and which dates have no forecast yet |
 | `POST /api/route` | Driving legs for a day |
