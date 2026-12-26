@@ -80,7 +80,7 @@ export const readTripRequest = (raw: string, today = localToday()): TripRequest 
   const date = findDate(text, today);
   const startDate = date && date >= today ? date : addDays(today, 1);
   if (!date || date < today) assumed.push('starting tomorrow');
-  const money = /(?:₹|\brs\.?|\binr|\bunder|\bwithin|\bbudget(?: of| is)?|\bbelow|\babout)\s*(?:₹|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|lakhs?)?\b/i.exec(text) ?? /\b(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|lakhs?)?\s*(?:rupees|rs\b|inr)/i.exec(text);
+  const money = /(?:₹|\brs\.?|\binr|\bunder|\bwithin|\bbudget(?: of| is)?|\bbelow|\babout)\s*(?:₹|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|lakhs?)?\b/i.exec(text) ?? /\b(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|lakhs?)?\s*(?:rupees|rs\b|inr)/i.exec(text) ?? /\b(\d+(?:\.\d+)?)\s*(k|thousand|lakhs?)\b/i.exec(text);
   const amount = money ? Number((money[1] ?? '').replace(/,/g, '')) * (/^(k|thousand)/i.test(money[2] ?? '') ? 1000 : /^lakh/i.test(money[2] ?? '') ? 100_000 : 1) : undefined;
   const budget = amount && amount >= 100 ? Math.min(100_000_000, amount) : people * days * 1500;
   if (budget !== amount) assumed.push(`a budget of \u20b9${budget.toLocaleString('en-IN')}`);

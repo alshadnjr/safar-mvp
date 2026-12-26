@@ -19,6 +19,9 @@ describe('reading a trip from a sentence', () => {
     expect(r?.places[0]).toBe(place);
     expect(r).toMatchObject({ days, startDate, people });
   });
+  it('takes a bare amount such as 25k', () => {
+    expect(read('3 days in Puri from 2 January for a family of 5, 25k')).toMatchObject({ people: 5, budget: 25000, startDate: '2027-01-02', assumed: [] });
+  });
   it('says what it had to assume', () => {
     expect(read('Plan a trip to Puri')?.assumed).toEqual(['3 days', '2 people', 'starting tomorrow', 'a budget of ₹9,000']);
   });

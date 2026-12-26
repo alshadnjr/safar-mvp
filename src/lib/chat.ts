@@ -38,7 +38,7 @@ export const saveChat = (tripId: string, messages: Message[]): void => {
 const plain = (s: string): string => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '');
 
 /** Builds and saves a trip from one sentence. Null when the sentence is not asking for one, or names no place we can find. */
-export const planFromSentence = async (text: string): Promise<{ trip: Trip } | { missing: string } | null> => {
+export const planFromSentence = async (text: string, said = text): Promise<{ trip: Trip } | { missing: string } | null> => {
   const request = readTripRequest(text);
   if (!request) return null;
   let destination: Destination | undefined;
@@ -55,7 +55,7 @@ export const planFromSentence = async (text: string): Promise<{ trip: Trip } | {
   saveTrip(trip);
   const guess = request.assumed.length ? ` You did not say, so I assumed ${request.assumed.length > 1 ? `${request.assumed.slice(0, -1).join(', ')} and ${request.assumed.at(-1)}` : request.assumed[0]}.` : '';
   saveChat(trip.id, [
-    { id: 1, role: 'user', text },
+    { id: 1, role: 'user', text: said },
     { id: 2, role: 'assistant', text: `Here is a plan for ${trip.days.length === 1 ? 'one day' : `${trip.days.length} days`} in ${trip.destination.name}, for ${trip.people} within ${formatMoney(trip.budget)}.${guess}`, plan: true },
   ]);
   return { trip };

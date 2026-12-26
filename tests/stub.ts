@@ -73,6 +73,10 @@ export const startStub = (port = 0): Promise<{ url: string; state: StubState; cl
     if (host === 'api.open-meteo.com') return json(hourly(url.searchParams.get('start_date') ?? '', url.searchParams.get('end_date') ?? '', state.wetHours));
     if (host === 'www.wikidata.org') return json(url.searchParams.get('entity') === 'Q1' ? { claims: { P18: [{ mainsnak: { datavalue: { value: 'Mysore Palace chosen.jpg' } } }] } } : { claims: {} });
     if (host === 'en.wikipedia.org') {
+      if (url.searchParams.get('generator') === 'geosearch') {
+        const page = (pageid: number, title: string, description: string, wikibase_item: string, lat = 12.3052, lon = 76.6552) => ({ pageid, title, description, length: 20_000, coordinates: [{ lat, lon }], pageprops: { wikibase_item } });
+        return json({ query: { pages: [page(1, 'Mysore Palace', 'Palace in Mysuru, India', 'Q1'), page(2, 'Oriental Library, Mysore', 'Museum and library in Mysuru', 'Q90', 12.3099, 76.6436), page(3, 'Jagannath Temple, Bengaluru', 'Hindu temple in Karnataka, India', 'Q91'), page(4, 'Mysuru', 'City in Karnataka, India', 'Q92'), page(5, 'Mysore Junction railway station', 'Railway station in Karnataka', 'Q93')] } });
+      }
       const title = url.searchParams.get('titles');
       const at = title === 'Mysuru' ? { lat: 12.3, lon: 76.64 } : title === 'Leh' ? { lat: 47, lon: 11 } : null;
       return json(at ? { query: { pages: [{ title, pageimage: `${title} skyline.jpg`, coordinates: [at] }] } } : { batchcomplete: true });

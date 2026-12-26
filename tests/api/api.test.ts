@@ -63,6 +63,14 @@ describe('places', () => {
     expect(places.every((p) => !p.website?.startsWith('javascript'))).toBe(true);
     expect(res.headers['cache-control']).toContain('s-maxage');
   });
+  it('adds famous sights from Wikipedia, once each and only when they are really there', async () => {
+    const { places } = (await request(app).get('/api/places?lat=12.2979&lon=76.6393').expect(200)).body as PlacesResponse;
+    const names = places.map((p) => p.name);
+    expect(names.filter((n) => n === 'Mysore Palace')).toHaveLength(1);
+    expect(places.find((p) => p.name === 'Mysore Palace')?.hours).toBe('Mo-Su 10:00-17:30');
+    expect(places.find((p) => p.name === 'Oriental Library')).toMatchObject({ category: 'Museum', wikidata: 'Q90' });
+    expect(names.some((n) => /Jagannath|Junction|^Mysuru$/.test(n))).toBe(false);
+  });
   it('uses the second mirror when the first is down', async () => {
     stub.state.down.add('overpass-api.de');
     await request(app).get('/api/places?lat=12.2979&lon=76.6393').expect(200);
@@ -139,7 +147,7 @@ describe('plan', () => {
     expect(note).toContain('map data');
     expect(trip.days.map((d) => d.date)).toEqual([today, addDays(today, 1)]);
     const ids = trip.days.flatMap((d) => d.stops.map((s) => s.placeId));
-    expect(ids.every((id) => id?.startsWith('osm:'))).toBe(true);
+    expect(ids.every((id) => id === 'wiki:2' || id?.startsWith('osm:'))).toBe(true);
     expect(new Set(ids).size).toBe(ids.length);
     const palace = trip.days.flatMap((d) => d.stops).find((s) => s.title === 'Mysore Palace');
     expect(palace && palace.start >= '10:00').toBe(true);

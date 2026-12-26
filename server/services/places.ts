@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { kmBetween } from '../../shared/geo.js';
 import type { Charger, Interest, Kind, Place, PlacesResponse, Point, Setting } from '../../shared/types.js';
+import { INDIA } from './india.js';
 import { createCache, fetchJson, UpstreamError } from '../upstream.js';
 
 const RADIUS = 15_000;
@@ -69,8 +70,18 @@ const tidy = (places: Place[], centre: Point, radius = RADIUS): Place[] => {
   const kept: Place[] = [];
   const near = (p: Place): number => Math.max(0, 3 - kmBetween(centre, p) / 5);
   for (const place of places.filter((p) => kmBetween(centre, p) <= (radius / 1000) * 1.2).sort((a, b) => b.weight + near(b) - (a.weight + near(a)))) {
-    if (kept.some((k) => (k.wikidata !== undefined && k.wikidata === place.wikidata) || (plain(k.name) === plain(place.name) && kmBetween(k, place) < 0.4))) continue;
-    kept.push(place);
+    const same = kept.find((k) => (k.wikidata !== undefined && k.wikidata === place.wikidata) || (plain(k.name) === plain(place.name) && kmBetween(k, place) < 0.4));
+    if (same) {
+      // One source knows the hours, another the article. Keep both facts.
+      same.hours ??= place.hours;
+      same.website ??= place.website;
+      same.address ??= place.address;
+      same.wikidata ??= place.wikidata;
+      // The map's own tags say more than a one-line description does.
+      if (same.id.startsWith('wiki:') && !place.id.startsWith('wiki:')) Object.assign(same, { id: place.id, category: place.category, kind: place.kind, setting: place.setting, interests: place.interests });
+      continue;
+    }
+    kept.push({ ...place });
   }
   const food = kept.filter((p) => p.kind === 'food').slice(0, 50);
   const rest = kept.filter((p) => p.kind !== 'food').slice(0, 110);
@@ -159,19 +170,68 @@ const fromGeoapify = async (centre: Point, key: string): Promise<Place[]> => {
   });
 };
 
+const wikipediaSchema = z.object({
+  query: z.object({
+    pages: z.array(z.object({
+      pageid: z.number(), title: z.string(), description: z.string().default(''), length: z.number().default(0),
+      coordinates: z.array(z.object({ lat: z.number(), lon: z.number() })).optional(), pageprops: z.object({ wikibase_item: z.string().optional() }).optional(),
+    })),
+  }).optional(),
+});
+/** Read from the one-line description, such as "Hindu temple at Puri, Odisha, India". First match wins. */
+const DESCRIBED: [rule: RegExp, result: Class][] = [
+  [/\b(museum|planetarium)\b/, c('Museum', 'sight', 'indoor', 'history', 'art')],
+  [/\bgaller(y|ies)\b/, c('Gallery', 'sight', 'indoor', 'art')],
+  [/\b(zoo|zoological)\b/, c('Zoo', 'sight', 'outdoor', 'family', 'nature')],
+  [/\b(fort|fortress|citadel|fortification)\b/, c('Fort', 'sight', 'outdoor', 'history', 'views')],
+  [/\b(palace|haveli|mansion)\b/, c('Palace', 'sight', 'mixed', 'history')],
+  [/\b(temple|mandir|mosque|masjid|church|cathedral|basilica|monastery|gompa|math|gurdwara|dargah|shrine|stupa|synagogue)\b/, c('Place of worship', 'sight', 'mixed', 'faith', 'history')],
+  [/\b(waterfalls?|falls)\b/, c('Waterfall', 'sight', 'outdoor', 'nature', 'views')],
+  [/\bbeach\b/, c('Beach', 'sight', 'outdoor', 'nature', 'views')],
+  [/\b(national park|sanctuary|reserve|biodiversity)\b/, c('Nature reserve', 'sight', 'outdoor', 'nature')],
+  [/\b(gardens?|park)\b/, c('Garden or park', 'sight', 'outdoor', 'nature', 'family')],
+  [/\b(lake|lagoon|backwaters?)\b/, c('Lake', 'sight', 'outdoor', 'nature', 'views')],
+  [/\b(tomb|mausoleum|monument|memorial|ruins|archaeological|stepwell|ghat|cave|caves|gateway|clock tower|cenotaphs?|heritage site)\b/, c('Monument', 'sight', 'outdoor', 'history')],
+  [/\b(market|bazaar|bazar)\b/, c('Market', 'shop', 'mixed', 'food', 'crafts')],
+  [/\b(hill|peak|viewpoint|mountain)\b/, c('Viewpoint', 'sight', 'outdoor', 'views', 'nature')],
+  [/\blighthouse\b/, c('Lighthouse', 'sight', 'outdoor', 'views')],
+];
+const NOT_A_SIGHT = /\b(constituency|railway|station|airport|school|college|universit|hospital|village|district|city|town|municipality|festival|company|institut|politic|kingdom|state|suburb|neighbou?rhood|locality|census|road|highway|metro|airline|newspaper|dialect|people|battle|dynasty|taluk|tehsil|hotel chain|stadium|prison|residence)/;
+
+/** Notable places near a town, longest article first. One quick request that keeps famous sights from being missed. */
+const fromWikipedia = async (centre: Point): Promise<Place[]> => {
+  const query = new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', generator: 'geosearch', ggscoord: `${centre.lat}|${centre.lon}`, ggsradius: '10000', ggslimit: '100', prop: 'description|pageprops|coordinates|info', ppprop: 'wikibase_item', colimit: '100' });
+  const data = wikipediaSchema.parse(await fetchJson('Wikipedia', `https://en.wikipedia.org/w/api.php?${query.toString()}`, { timeoutMs: 6000 }));
+  return (data.query?.pages ?? []).flatMap((page): Place[] => {
+    const point = page.coordinates?.[0];
+    const about = page.description.toLowerCase();
+    // "palace and heritage hotel" is still a palace, but "city in Odisha" is not a stop.
+    const kind = DESCRIBED.find(([rule]) => rule.test(about.split(/ (?:in|at|of|near) /)[0] ?? ''))?.[1];
+    if (!point || !kind || NOT_A_SIGHT.test(about.split(/ (?:in|at|near) /)[0] ?? '')) return [];
+    // An article can carry wrong coordinates: "Jagannath Temple, Bengaluru" sits in Puri. Its own title gives it away.
+    const [, plainName = page.title, where = ''] = /^(.*?)(?:, ([^,()]+))?(?: \([^)]*\))?$/.exec(page.title) ?? [];
+    const claimed = INDIA.find(([names]) => names.some((n) => n.toLowerCase() === where.toLowerCase()));
+    if (claimed && kmBetween({ lat: claimed[2], lon: claimed[3] }, point) > 60) return [];
+    return [{ id: `wiki:${page.pageid}`, name: plainName.slice(0, 160), ...kind, ...point, wikidata: itemId(page.pageprops?.wikibase_item), weight: 4 + Math.min(4, page.length / 8000) }];
+  });
+};
+
 /**
  * Real mapped places or an error. There is no invented fallback list.
- * Both sources are asked, because each misses sights the other has: Geoapify returned Puri without the Jagannath Temple.
+ * Three sources are asked at once, because each misses sights the others have: Geoapify returned Puri without
+ * the Jagannath Temple, and the public OpenStreetMap server stops answering when it is busy.
  */
 export const findPlaces = (centre: Point): Promise<PlacesResponse> =>
   cache(`${centre.lat.toFixed(2)},${centre.lon.toFixed(2)}`, async () => {
     const key = process.env.GEOAPIFY_API_KEY?.trim();
-    const [map, geo] = await Promise.allSettled([fromOverpass(centre, RADIUS, key ? 9000 : 12_000), key ? fromGeoapify(centre, key) : Promise.resolve([])]);
+    const [map, geo, wiki] = await Promise.allSettled([fromOverpass(centre, RADIUS, key ? 9000 : 12_000), key ? fromGeoapify(centre, key) : Promise.resolve([]), fromWikipedia(centre)]);
     if (geo.status === 'rejected') console.warn('Geoapify failed, using OpenStreetMap:', geo.reason instanceof Error ? geo.reason.name : 'unknown');
     const mapped = map.status === 'fulfilled' ? map.value : [];
     const extra = geo.status === 'fulfilled' ? geo.value : [];
+    const famous = wiki.status === 'fulfilled' ? wiki.value : [];
+    // A handful of famous sights with nowhere to eat is not a plan, so the maps have to answer.
     if (mapped.length + extra.length === 0 && map.status === 'rejected') throw map.reason;
-    let places = tidy([...mapped, ...extra], centre);
+    let places = tidy([...mapped, ...extra, ...famous], centre);
     if (places.filter((p) => p.kind !== 'food').length < SPARSE) {
       // Hill districts spread their sights out. A failed second look is no reason to lose the first.
       const wider = await fromOverpass(centre, WIDE_RADIUS, 4000).catch(() => []);

@@ -37,7 +37,7 @@ const Describe = ({ onTrip }: { onTrip: (id: string) => void }) => {
     setBusy(true);
     setProblem('');
     try {
-      const made = await planFromSentence(/\b(plan|trip|itinerary)\b/i.test(text) ? text : `Plan a trip: ${text}`);
+      const made = await planFromSentence(/\b(plan|trip|itinerary)\b/i.test(text) ? text : `Plan a trip: ${text}`, text);
       if (made && 'trip' in made) return onTrip(made.trip.id);
       setProblem(made ? `No town called ${made.missing} was found. Check the spelling.` : 'Name a town, such as "3 days in Hampi".');
     } catch (error) {
