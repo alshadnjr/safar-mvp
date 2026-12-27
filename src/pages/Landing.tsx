@@ -59,7 +59,7 @@ const Hero = () => {
       </div>
       <div className="hero-side">
         <div className="hero-now">
-          {now && <WeatherGlyph hour={now} />}
+          {now && <WeatherGlyph hour={pretend ? { ...now, chance: 95, mm: 4, thunder: false } : now} />}
           <p aria-live="polite"><b>{place.name}{now && `, ${Math.round(now.temp)}\u00b0`}</b><span>{pretend ? 'Pretend rain' : now ? `${LOOK_NAME[lookOf([now])]} right now` : place.region}</span></p>
           <button type="button" className="chip" aria-pressed={pretend} onClick={() => setPretend(!pretend)}>{pretend ? 'Stop the rain' : 'Make it rain'}</button>
         </div>
