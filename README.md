@@ -176,7 +176,7 @@ npm run test:buttons              # presses every visible control on every scree
 
 | Check | Covers |
 |---|---|
-| 104 unit and API tests | Rain engine, planner, budget, every endpoint, and what happens when a service is down |
+| 106 unit and API tests | Rain engine, planner, budget, every endpoint, and what happens when a service is down |
 | 51 browser tests | The real screens on desktop and phone sizes, in both themes, with an accessibility scan |
 | Every-control run | Presses each visible button and link on 10 screens and checks that nothing breaks |
 

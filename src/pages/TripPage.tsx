@@ -70,6 +70,7 @@ const Workspace = ({ trip, tab }: { trip: Trip; tab: string }) => {
     return rehearsal && date ? [...real.filter((d) => d.date !== date), rehearsalForecast(date, rehearsal.from, rehearsal.from + 3)] : real;
   }, [forecast.data, rehearsal, trip.days]);
 
+  const rehearsedDay = rehearsal ? trip.days[rehearsal.day] : undefined;
   const money = summarise(trip);
   const wet = trip.days.reduce((n, d) => n + atRisk(d, days.find((f) => f.date === d.date)).length, 0);
   const first = trip.days[0]?.date ?? today;
@@ -107,7 +108,7 @@ const Workspace = ({ trip, tab }: { trip: Trip; tab: string }) => {
       <nav className="tabs" aria-label="Trip">
         {TABS.map(([path, name, Icon]) => <NavLink key={path} end viewTransition to={`/trip/${trip.id}${path && `/${path}`}`} onClick={() => { if (path === 'ask') setAskOpen(true); }}><Icon aria-hidden="true" /><span>{name}</span></NavLink>)}
       </nav>
-      {rehearsal && <p className="rehearsal" role="status"><span>Rain rehearsal on day {rehearsal.day + 1}. This rain is made up, so you can practise. Changes you accept are real and can be undone.</span><button type="button" className="link" onClick={() => setRehearsal(null)}>Stop rehearsal</button></p>}
+      {rehearsal && <p className="rehearsal" role="status"><span>Rain rehearsal on day {rehearsal.day + 1}. This rain is made up, so you can practise. {rehearsedDay && atRisk(rehearsedDay, days.find((f) => f.date === rehearsedDay.date)).length === 0 ? 'No stop gets wet at this hour. Move the rain in Weather.' : 'Changes you accept are real and can be undone.'}</span><button type="button" className="link" onClick={() => setRehearsal(null)}>Stop rehearsal</button></p>}
       {(tab === '' || (wide && tab === 'ask')) && <PlanTab {...shared} {...pick} withMap={!wide} />}
       {tab === 'map' && <MapTab {...shared} {...pick} withMap={!wide} />}
       {tab === 'weather' && <WeatherTab {...shared} rehearsal={rehearsal} setRehearsal={setRehearsal} />}

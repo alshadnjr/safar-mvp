@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { atRisk, describeRisk, riskFor } from '../../shared/rain';
+import { atRisk, describeRisk, rehearsalHour, riskFor } from '../../shared/rain';
 import { addDays, formatDate } from '../../shared/time';
 import { DayScene } from '../scene/DayScene';
 import { HourPlayer } from '../scene/HourPlayer';
@@ -41,7 +41,7 @@ export const WeatherTab = ({ trip, dayIndex, setDayIndex, forecast, forecastQuer
         <h3 id="rehearse-title">Rain rehearsal</h3>
         <p>Put made-up rain on a day to see what SAFAR would offer. It is always labelled, and it never replaces the real forecast for other days.</p>
         <div className="row-fields">
-          <label>Day<select value={rehearsal?.day ?? ''} onChange={(e) => setRehearsal(e.target.value === '' ? null : { day: Number(e.target.value), from: rehearsal?.from ?? 14 })}><option value="">Off</option>{trip.days.map((d, i) => <option key={d.date} value={i}>Day {i + 1}</option>)}</select></label>
+          <label>Day<select value={rehearsal?.day ?? ''} onChange={(e) => { const day = trip.days[Number(e.target.value)]; setRehearsal(e.target.value === '' || !day ? null : { day: Number(e.target.value), from: rehearsalHour(day) }); }}><option value="">Off</option>{trip.days.map((d, i) => <option key={d.date} value={i}>Day {i + 1}</option>)}</select></label>
           {rehearsal && <label>Three hours of rain from {String(rehearsal.from).padStart(2, '0')}:00<input type="range" min={6} max={20} value={rehearsal.from} aria-valuetext={`${rehearsal.from}:00`} onChange={(e) => setRehearsal({ ...rehearsal, from: Number(e.target.value) })} /></label>}
         </div>
       </section>

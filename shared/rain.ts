@@ -138,3 +138,13 @@ export const rehearsalForecast = (date: string, fromHour: number, toHour: number
     return { hour, chance: inside ? 85 : edge ? 35 : 5, mm: inside ? 3 : 0, temp, thunder: false, cloud: inside ? 95 : edge ? 70 : 20 };
   }),
 });
+
+/**
+ * When to start a rehearsal so that it shows something: the hour nearest 14:00 whose rain catches an outdoor stop,
+ * and best of all one that a trade can save. 14:00 when the whole day is under cover.
+ */
+export const rehearsalHour = (day: Day): number => {
+  const hours = Array.from({ length: 15 }, (_, i) => i + 6).sort((a, b) => Math.abs(a - 14) - Math.abs(b - 14));
+  const caught = hours.filter((h) => atRisk(day, rehearsalForecast(day.date, h, h + 3)).length > 0);
+  return caught.find((h) => proposeChanges(day, rehearsalForecast(day.date, h, h + 3), []).some((p) => p.type === 'trade')) ?? caught[0] ?? 14;
+};
