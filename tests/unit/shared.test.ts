@@ -3,7 +3,7 @@ import { summarise } from '../../shared/budget.js';
 import { hoursProblem, openOn } from '../../shared/hours.js';
 import { toIcs } from '../../shared/ics.js';
 import { buildTrip, untangle } from '../../shared/planner.js';
-import { applyProposal, atRisk, proposeChanges, rehearsalForecast, riskFor, type Proposal } from '../../shared/rain.js';
+import { applyProposal, atRisk, proposeChanges, rehearsalForecast, rehearsalHour, riskFor, type Proposal } from '../../shared/rain.js';
 import { decodeTrip, encodeTrip } from '../../shared/share.js';
 import { addDays, daysBetween, formatMinutes, toClock } from '../../shared/time.js';
 import type { Day, Place, Stop } from '../../shared/types.js';
@@ -34,6 +34,19 @@ describe('rain risk', () => {
     const mixed = stop('a', '15:00', { setting: 'mixed' });
     expect(riskFor(mixed, wet)).toBeNull();
     expect(riskFor(mixed, { date, hours: [{ hour: 15, chance: 60, mm: 5, temp: 20, thunder: false, cloud: 90 }] })).not.toBeNull();
+  });
+});
+
+describe('rehearsal hour', () => {
+  it('lands on an outdoor stop, as near to the afternoon as it can', () => {
+    const aarti = day(stop('temple', '09:00', { setting: 'mixed' }), stop('lunch', '12:30', { setting: 'indoor' }), stop('aarti', '17:00'));
+    const from = rehearsalHour(aarti);
+    expect(atRisk(aarti, rehearsalForecast(date, from, from + 3)).map((s) => s.id)).toEqual(['aarti']);
+    expect(proposeChanges(aarti, rehearsalForecast(date, from, from + 3), [])[0]).toMatchObject({ type: 'trade' });
+    expect(rehearsalHour(day(stop('lake', '15:00'), stop('museum', '09:00', { setting: 'indoor' })))).toBe(14);
+  });
+  it('keeps 14:00 when everything is under cover', () => {
+    expect(rehearsalHour(day(stop('museum', '15:00', { setting: 'indoor' })))).toBe(14);
   });
 });
 

@@ -22,7 +22,7 @@ Found in the working copy of the app (the AI Studio and Antigravity version):
 
 **By machine**
 
-- `npm run check` passes: lint, types, 103 unit and API tests, build, and browser tests on desktop and phone sizes with an accessibility scan (axe, WCAG 2.2 A and AA) of 11 screens in both themes. One keyboard test is skipped on phones by design. Overlapping map pins are left out of the scan; the list under the map offers the same choice.
+- `npm run check` passes: lint, types, 106 unit and API tests, build, and browser tests on desktop and phone sizes with an accessibility scan (axe, WCAG 2.2 A and AA) of 11 screens in both themes. One keyboard test is skipped on phones by design. Overlapping map pins are left out of the scan; the list under the map offers the same choice.
 - `npm run test:buttons` presses every visible control on 10 screens and in their dialogs, at desktop and phone sizes: 730 presses. None threw, blanked the page or led nowhere.
 - The same checks pass on GitHub's machines.
 
