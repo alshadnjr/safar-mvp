@@ -37,6 +37,8 @@ test('dragging the rain changes which stop gets wet, by keyboard and pointer', a
   await rain.press('Home');
   await expect(rain).toHaveAttribute('aria-valuetext', 'Rain from 08:00 to 11:00');
   await expect(hero.getByText('Every outdoor stop stays dry.')).toBeVisible();
+  // The shower glides to its new hour. Hovering waits until it has arrived, as a hand would.
+  await rain.hover();
   const from = await rain.boundingBox();
   if (!from) throw new Error('No rain to drag');
   const y = from.y + from.height / 2;
