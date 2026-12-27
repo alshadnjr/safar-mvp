@@ -5,7 +5,7 @@ import { addDays } from '../../shared/time.js';
 import { editSchema, KINDS, SETTINGS, type AssistantResponse, type Day, type DayForecast, type Place, type PlanRequest, type Stop, type Trip } from '../../shared/types.js';
 import { fetchJson, UpstreamError } from '../upstream.js';
 
-const DEFAULT_MODELS = 'gemini-3.8-flash,gemini-3.6-flash,gemini-flash-latest';
+const DEFAULT_MODELS = 'gemini-3.8-flash,gemini-3.5-flash-lite,gemini-flash-latest';
 
 /** The key Google last refused. Asking again with it would only make every plan slower. */
 let refused = '';
@@ -18,15 +18,16 @@ export const aiReady = (): boolean => aiState() === 'on';
 
 const reply = z.object({ candidates: z.array(z.object({ content: z.object({ parts: z.array(z.object({ text: z.string().optional(), thought: z.boolean().optional() })) }) })).min(1) });
 
-/** Tries each model once inside one shared deadline, so a slow model cannot eat the whole request. */
+/** Tries each model once inside one shared deadline. No model gets more than its share, so a busy one leaves time for the next. */
 const askGemini = async <T>(system: string, contents: { role: 'user' | 'model'; text: string }[], schema: z.ZodType<T>, budgetMs: number): Promise<T> => {
   const key = process.env.GEMINI_API_KEY?.trim() ?? '';
   const models = (process.env.GEMINI_MODELS?.trim() || DEFAULT_MODELS).split(',').map((m) => m.trim()).filter(Boolean);
   const deadline = Date.now() + budgetMs;
   let failure: unknown = new UpstreamError('Gemini', 0, 'Gemini could not be reached');
   for (const model of models) {
-    const timeoutMs = deadline - Date.now();
-    if (timeoutMs < 2000) break;
+    const left = deadline - Date.now();
+    if (left < 2000) break;
+    const timeoutMs = Math.min(left, budgetMs * 0.6);
     try {
       const data = reply.parse(await fetchJson('Gemini', `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
         method: 'POST',
