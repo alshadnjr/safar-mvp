@@ -41,6 +41,7 @@ Found in the working copy of the app (the AI Studio and Antigravity version):
 | A plain "25k" was not read as a budget | It is now |
 | The same temple under two spellings took two slots | Spelling variants are merged |
 | A charger's name opened behind the photo pins | It opens in front |
+| Make it rain was easy to miss: faint streaks, and on narrow screens the button was far below the photo | The button sits on the photo, the rain is stronger with splashes, and a test checks that it moves on screen |
 | On phones, a hidden photo credit could still be reached by keyboard | It is hidden fully |
 
 ## Not verified
