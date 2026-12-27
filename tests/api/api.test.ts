@@ -17,7 +17,7 @@ beforeAll(async () => {
 afterAll(() => stub.close());
 beforeEach(async () => {
   vi.resetModules();
-  for (const key of ['GEMINI_API_KEY', 'TOMTOM_API_KEY', 'GEOAPIFY_API_KEY', 'GEMINI_MODELS']) vi.stubEnv(key, '');
+  for (const key of ['GEMINI_API_KEY', 'TOMTOM_API_KEY', 'GEOAPIFY_API_KEY', 'GEMINI_MODELS', 'gemini_key']) vi.stubEnv(key, '');
   vi.stubEnv('UPSTREAM_BASE', stub.url);
   Object.assign(stub.state, { calls: [], gemini: '', geminiStatus: 200 });
   stub.state.down.clear();
@@ -212,6 +212,11 @@ describe('assistant', () => {
 });
 
 describe('errors', () => {
+  it('accepts the Gemini key under the name used on Vercel, quotes and all', async () => {
+    expect((await request(app).get('/api/health')).body.aiState).toBe('no_key');
+    vi.stubEnv('gemini_key', ' "a-key" ');
+    expect((await request(app).get('/api/health')).body.aiState).toBe('on');
+  });
   it('answers unknown endpoints in JSON', async () => {
     expect((await request(app).get('/api/nope').expect(404)).body.error.code).toBe('not_found');
   });

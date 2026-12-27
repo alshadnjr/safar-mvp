@@ -8,11 +8,14 @@ import { fetchJson, UpstreamError } from '../upstream.js';
 /** Fastest first. Choosing among listed places does not need a large model, and the large ones are often busy. */
 const DEFAULT_MODELS = 'gemini-3.5-flash-lite,gemini-flash-lite-latest,gemini-3.8-flash';
 
+/** Also read as gemini_key, the name it has on Vercel. Quotes pasted along with a key are dropped. */
+const geminiKey = (): string => (process.env.GEMINI_API_KEY?.trim() || process.env.gemini_key?.trim() || '').replace(/^["']|["']$/g, '');
+
 /** The key Google last refused. Asking again with it would only make every plan slower. */
 let refused = '';
 export type AiState = 'on' | 'no_key' | 'key_refused';
 export const aiState = (): AiState => {
-  const key = process.env.GEMINI_API_KEY?.trim();
+  const key = geminiKey();
   return !key ? 'no_key' : key === refused ? 'key_refused' : 'on';
 };
 export const aiReady = (): boolean => aiState() === 'on';
@@ -21,7 +24,7 @@ const reply = z.object({ candidates: z.array(z.object({ content: z.object({ part
 
 /** Tries each model once inside one shared deadline. No model gets more than its share, so a busy one leaves time for the next. */
 const askGemini = async <T>(system: string, contents: { role: 'user' | 'model'; text: string }[], schema: z.ZodType<T>, budgetMs: number): Promise<T> => {
-  const key = process.env.GEMINI_API_KEY?.trim() ?? '';
+  const key = geminiKey();
   const models = (process.env.GEMINI_MODELS?.trim() || DEFAULT_MODELS).split(',').map((m) => m.trim()).filter(Boolean);
   const deadline = Date.now() + budgetMs;
   let failure: unknown = new UpstreamError('Gemini', 0, 'Gemini could not be reached');
