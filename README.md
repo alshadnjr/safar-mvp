@@ -4,6 +4,8 @@
 
 <h3 align="center">A trip planner for India that moves your day when it rains</h3>
 
+<p align="center"><b><a href="https://safar-mvp-ivory.vercel.app">Open SAFAR: safar-mvp-ivory.vercel.app</a></b></p>
+
 <p align="center">
   <a href="https://github.com/alshadnjr/safar-mvp/actions/workflows/ci.yml"><img src="https://github.com/alshadnjr/safar-mvp/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2e6d65" alt="MIT licence" /></a>

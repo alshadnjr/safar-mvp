@@ -29,6 +29,7 @@ Found in the working copy of the app (the AI Studio and Antigravity version):
 **By hand, in the running app with live services, on 27 December 2026**
 
 - 35 towns searched and planned, from Varanasi to Ziro. Each opened the right town with a plan inside its area. Photo checks on 28 of them raised no errors, but not every sight has a published photo.
+- The site on Vercel, without any keys: every service answered, 10 more towns were planned correctly, and a Kochi trip was taken through chat, map, 3D, satellite, chargers, budget, dark theme and explore with no page errors.
 - Map, route, street-level 3D, satellite with names, live traffic, chargers with directions, rain rehearsal, trade, undo, budget, share, dark theme and phone layout, on a Varanasi trip.
 
 **Faults this found, all fixed**

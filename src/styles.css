@@ -654,7 +654,7 @@ dialog::backdrop { background: rgb(12 18 24 / 0.55); }
   .demo .scene-pin span { display: none; }
   .demo-result { padding-inline: 16px; }
   .demo-result .strip { margin-inline: -16px; }
-  .hero-panel { width: 100%; margin-top: -40px; padding-top: 28px; }
+  .hero-panel { width: 100%; padding-top: 28px; }
   .hero-lede { font-size: 17px; }
   .hero-form { grid-template-columns: 1fr 84px; }
   .hero-form .combo { grid-column: 1 / -1; }
