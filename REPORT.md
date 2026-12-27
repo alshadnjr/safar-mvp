@@ -43,11 +43,13 @@ Found in the working copy of the app (the AI Studio and Antigravity version):
 | The same temple under two spellings took two slots | Spelling variants are merged |
 | A charger's name opened behind the photo pins | It opens in front |
 | Make it rain was easy to miss: faint streaks, and on narrow screens the button was far below the photo | The button sits on the photo, the rain is stronger with splashes, and a test checks that it moves on screen |
+| An old Gemini key saved on the computer was used instead of the one in `.env`, so a good key looked refused | The project's `.env` wins while developing |
+| A busy AI model could use up the whole wait | The fast model is asked first, and no model gets all the time |
 | On phones, a hidden photo credit could still be reached by keyboard | It is hidden fully |
 
 ## Not verified
 
-- **Gemini.** Google refuses the key in use (error 401), so AI planning and the AI assistant were tested only against stand-in answers. Without it, plans come from map data and simple questions are answered from the trip.
+- **Gemini on the live site.** AI planning and chat were tested with a real key on a laptop: plans in 4 to 6 seconds for Kochi, Varanasi and Ziro, and chat in English, Hindi, Malayalam and Tamil. The live site has no key yet. Kannada and Telugu were not tried, and nobody has reviewed the translations.
 - **Every photo.** A dull match is possible, and so is a wrong one for sights found by search.
 - **Whether a charger works or is free.** The maps do not say, and neither does SAFAR.
 - **Speed on older phones.** The scenes limit their detail, but were only run on a laptop.
