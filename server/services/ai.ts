@@ -5,7 +5,8 @@ import { addDays } from '../../shared/time.js';
 import { editSchema, KINDS, SETTINGS, type AssistantResponse, type Day, type DayForecast, type Place, type PlanRequest, type Stop, type Trip } from '../../shared/types.js';
 import { fetchJson, UpstreamError } from '../upstream.js';
 
-const DEFAULT_MODELS = 'gemini-3.8-flash,gemini-3.5-flash-lite,gemini-flash-latest';
+/** Fastest first. Choosing among listed places does not need a large model, and the large ones are often busy. */
+const DEFAULT_MODELS = 'gemini-3.5-flash-lite,gemini-flash-lite-latest,gemini-3.8-flash';
 
 /** The key Google last refused. Asking again with it would only make every plan slower. */
 let refused = '';
