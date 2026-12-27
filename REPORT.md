@@ -49,7 +49,7 @@ Found in the working copy of the app (the AI Studio and Antigravity version):
 
 ## Not verified
 
-- **Gemini on the live site.** AI planning and chat were tested with a real key on a laptop: plans in 4 to 6 seconds for Kochi, Varanasi and Ziro, and chat in English, Hindi, Malayalam and Tamil. The live site has no key yet. Kannada and Telugu were not tried, and nobody has reviewed the translations.
+- **AI answers.** Planning and chat were tested with a real key on the live site, in English, Malayalam, Kannada and Telugu, and in Hindi and Tamil on a laptop. Nobody has reviewed the translations, and small mistakes are possible.
 - **Every photo.** A dull match is possible, and so is a wrong one for sights found by search.
 - **Whether a charger works or is free.** The maps do not say, and neither does SAFAR.
 - **Speed on older phones.** The scenes limit their detail, but were only run on a laptop.
