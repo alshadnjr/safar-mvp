@@ -37,6 +37,8 @@ test('dragging the rain changes which stop gets wet, by keyboard and pointer', a
   await rain.press('Home');
   await expect(rain).toHaveAttribute('aria-valuetext', 'Rain from 08:00 to 11:00');
   await expect(hero.getByText('Every outdoor stop stays dry.')).toBeVisible();
+  // The shower glides to its new hour. Hovering waits until it has arrived, as a hand would.
+  await rain.hover();
   const from = await rain.boundingBox();
   if (!from) throw new Error('No rain to drag');
   const y = from.y + from.height / 2;
@@ -80,6 +82,21 @@ test('starts a plan from the landing page, by town or by photo', async ({ page }
   await expect(page.getByRole('img', { name: /^Hampi, photo by/ })).toBeVisible();
   await page.getByRole('button', { name: 'Make it rain' }).click();
   await expect(page.locator('.hero-now')).toContainText('Pretend rain');
+  await expect(page.locator('.hero-now .glyph.rain')).toBeVisible();
+  // The rain has to be moving, and on screen at the same time as the button that starts it.
+  await expect(page.locator('.hero .rain-overlay')).toBeInViewport({ ratio: 0.5 });
+  const moved = await page.locator('.hero .rain-overlay').evaluate(async (el) => {
+    const canvas = el as HTMLCanvasElement;
+    const read = (): Uint8ClampedArray => canvas.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height).data ?? new Uint8ClampedArray();
+    await new Promise((r) => setTimeout(r, 900));
+    const one = read();
+    await new Promise((r) => setTimeout(r, 250));
+    const two = read();
+    let changed = 0;
+    for (let i = 0; i < one.length; i += 4) if (Math.abs((one[i] ?? 0) - (two[i] ?? 0)) > 40) changed += 1;
+    return changed / (one.length / 4);
+  });
+  expect(moved).toBeGreaterThan(0.01);
   await page.getByRole('button', { name: 'Plan Hampi' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'When?' })).toBeVisible();
 });

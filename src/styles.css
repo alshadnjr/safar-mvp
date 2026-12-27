@@ -114,8 +114,9 @@ input[type='checkbox'] { accent-color: var(--teal); width: 18px; height: 18px; v
 
 /* Covers: a wide photo with the page's words cut into its lower edge */
 .cover { position: relative; overflow: clip; background: var(--teal-soft); }
-.cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; scale: 1.05; transition: opacity 500ms, scale 1400ms var(--ease); }
+.cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; scale: 1.05; transition: opacity 500ms, scale 1400ms var(--ease), filter 600ms; }
 .cover img.shown { opacity: 1; scale: 1; }
+.cover.wet img { filter: saturate(0.6) brightness(0.72); }
 .rain-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .page-cover { padding-inline: var(--gutter); }
 .page-cover .cover { height: 380px; margin-inline: calc(var(--gutter) * -1); }
@@ -616,9 +617,10 @@ dialog::backdrop { background: rgb(12 18 24 / 0.55); }
 }
 @media (max-width: 1080px) {
   .hero { height: auto; display: grid; }
-  .hero > .cover { position: relative; inset: auto; height: 46dvh; min-height: 300px; }
-  .hero-panel { position: relative; left: 0; width: min(690px, 100% - 40px); margin-top: -56px; }
-  .hero-side { position: relative; right: 0; bottom: 0; order: 1; width: auto; margin: 0 var(--gutter); padding-bottom: 24px; }
+  /* The weather card sits on the photo, so the rain falls where the button is. */
+  .hero > .cover { position: relative; inset: auto; grid-area: 1 / 1; height: 58dvh; min-height: 420px; }
+  .hero-side { position: relative; grid-area: 1 / 1; align-self: end; right: 0; bottom: 0; width: auto; margin: 0 var(--gutter) 16px; }
+  .hero-panel { position: relative; left: 0; width: min(690px, 100%); padding-top: 28px; }
   .hero-now { border: 1px solid var(--line); }
 }
 @media (max-width: 900px) {

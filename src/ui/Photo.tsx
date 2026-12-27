@@ -85,7 +85,7 @@ export const Cover = ({ place, photo: given, rain = 0, className = '' }: { place
   const photo = given ?? asked;
   const [shown, setShown] = useState('');
   return (
-    <div className={`cover ${className}`}>
+    <div className={`cover ${rain > 0 ? 'wet' : ''} ${className}`}>
       {photo && <img key={photo.url} className={shown === photo.url ? 'shown' : ''} src={photo.url} width={photo.width} height={photo.height} alt={describe(place.name, photo)} decoding="async" onLoad={() => setShown(photo.url)} />}
       <RainOverlay strength={rain} />
       {photo && <Credit photo={photo} />}

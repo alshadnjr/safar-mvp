@@ -50,7 +50,7 @@ A planned day in India can be undone by one shower. SAFAR plans a trip hour by h
     <td><img src="docs/satellite.jpg" alt="The same route over satellite imagery with street names." /><br />Satellite with street names</td>
   </tr>
   <tr>
-    <td><img src="docs/home.jpg" alt="The home page over the tea hills of Munnar." /><br />Home, with live weather</td>
+    <td><img src="docs/make-it-rain.jpg" alt="Rain falling over the tea hills of Munnar on the home page." /><br />Home, after pressing Make it rain</td>
     <td><img src="docs/dark.jpg" alt="The same workspace in the dark theme." /><br />Dark theme, map included</td>
   </tr>
 </table>
