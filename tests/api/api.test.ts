@@ -24,6 +24,18 @@ beforeEach(async () => {
   app = (await import('../../server/app.js')).createApp();
 });
 
+describe('the copy on GitHub Pages', () => {
+  it('may call the API, and nobody else is named', async () => {
+    const asked = await request(app).options('/api/plan').set('Origin', 'https://alshadnjr.github.io').expect(204);
+    expect(asked.headers).toMatchObject({ 'access-control-allow-origin': 'https://alshadnjr.github.io', 'access-control-allow-headers': 'Content-Type' });
+    const other = await request(app).get('/api/health').set('Origin', 'https://example.com').expect(200);
+    expect(other.headers['access-control-allow-origin']).toBe('https://alshadnjr.github.io');
+  });
+  it('can read an error', async () => {
+    expect((await request(app).get('/api/destinations?q=a').expect(400)).headers['access-control-allow-origin']).toBe('https://alshadnjr.github.io');
+  });
+});
+
 describe('destinations', () => {
   it('finds a town', async () => {
     const res = await request(app).get('/api/destinations?q=mysu').expect(200);

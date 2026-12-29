@@ -10,7 +10,7 @@ import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import { App } from './App';
 
 // This router can animate between pages; BrowserRouter cannot.
-const router = createBrowserRouter([{ path: '*', element: <App /> }]);
+const router = createBrowserRouter([{ path: '*', element: <App /> }], { basename: import.meta.env.BASE_URL });
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode><RouterProvider router={router} /></StrictMode>,

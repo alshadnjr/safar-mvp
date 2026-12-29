@@ -39,10 +39,10 @@ describe('rain risk', () => {
 
 describe('rehearsal hour', () => {
   it('lands on an outdoor stop, as near to the afternoon as it can', () => {
-    const aarti = day(stop('temple', '09:00', { setting: 'mixed' }), stop('lunch', '12:30', { setting: 'indoor' }), stop('aarti', '17:00'));
-    const from = rehearsalHour(aarti);
-    expect(atRisk(aarti, rehearsalForecast(date, from, from + 3)).map((s) => s.id)).toEqual(['aarti']);
-    expect(proposeChanges(aarti, rehearsalForecast(date, from, from + 3), [])[0]).toMatchObject({ type: 'trade' });
+    const ghats = day(stop('temple', '09:00', { setting: 'mixed' }), stop('lunch', '12:30', { setting: 'indoor' }), stop('ghats', '17:00'));
+    const from = rehearsalHour(ghats);
+    expect(atRisk(ghats, rehearsalForecast(date, from, from + 3)).map((s) => s.id)).toEqual(['ghats']);
+    expect(proposeChanges(ghats, rehearsalForecast(date, from, from + 3), [])[0]).toMatchObject({ type: 'trade' });
     expect(rehearsalHour(day(stop('lake', '15:00'), stop('museum', '09:00', { setting: 'indoor' })))).toBe(14);
   });
   it('keeps 14:00 when everything is under cover', () => {

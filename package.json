@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "concurrently -k -n api,web \"tsx watch server/index.ts\" \"vite\"",
     "build": "tsc --noEmit && vite build",
+    "build:pages": "VITE_API_ORIGIN=https://safar-mvp-ivory.vercel.app vite build --base=/safar-mvp/ --outDir=dist-pages && cd dist-pages && for page in 404 new trips explore shared; do cp index.html $page.html; done",
     "start": "NODE_ENV=production tsx server/index.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",

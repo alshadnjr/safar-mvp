@@ -7,10 +7,13 @@ export class RequestError extends Error {
   }
 }
 
+/** Empty on Vercel, where the site and its API share an address. The GitHub Pages copy names the API's address here. */
+const API = ((import.meta.env.VITE_API_ORIGIN as string | undefined) ?? '').replace(/\/$/, '');
+
 const call = async <T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> => {
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, {
+    response = await fetch(`${API}/api${path}`, {
       ...(body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
       ...(signal ? { signal } : {}),
     });

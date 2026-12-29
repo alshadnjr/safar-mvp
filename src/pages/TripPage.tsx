@@ -23,7 +23,7 @@ const TABS = [['', 'Plan', ListBullets], ['map', 'Map', MapTrifold], ['weather',
 
 const ShareDialog = ({ trip, onClose }: { trip: Trip; onClose: () => void }) => {
   const [spending, setSpending] = useState(false);
-  const url = `${location.origin}/shared#${encodeTrip(trip, { spending })}`;
+  const url = `${location.origin}${import.meta.env.BASE_URL}shared#${encodeTrip(trip, { spending })}`;
   const copy = async (): Promise<void> => {
     try {
       await navigator.clipboard.writeText(url);

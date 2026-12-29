@@ -1,5 +1,6 @@
 import { ArrowsLeftRight, CarProfile, Clock, CloudRain, Plus, Umbrella } from '@phosphor-icons/react';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { eventProblem } from '../../shared/events';
 import { hasPoint } from '../../shared/geo';
 import { hoursProblem } from '../../shared/hours';
 import { applyProposal, atRisk, describeRisk, proposeChanges, riskFor, usedPlaces, type Proposal } from '../../shared/rain';
@@ -104,7 +105,7 @@ export const PlanTab = (props: TabProps & { selected: string | undefined; setSel
         <ol className="stops">
           {stops.map((s, i) => {
             const risk = riskFor(s, today);
-            const shut = hoursProblem(s, s.hours, day.date);
+            const shut = hoursProblem(s, s.hours, day.date) ?? eventProblem(s);
             const travel = legAfter(s, stops[i + 1]);
             return (
               <li key={s.id} data-stop={s.id} style={{ viewTransitionName: `stop-${s.id}` }} className={selected === s.id ? 'on' : ''}>
