@@ -1,3 +1,4 @@
+import { eventProblem, fixedEvent, suitableStart } from './events.js';
 import { kmBetween } from './geo.js';
 import { hoursProblem } from './hours.js';
 import { addDays, sortStops, toClock, toMinutes } from './time.js';
@@ -55,6 +56,9 @@ export const planFromPlaces = (request: PlanRequest, places: Place[]): Day[] => 
   // The fifth church of a trip is worth less than the first museum.
   const seen = new Map<string, number>();
   const worth = (p: Place): number => score(p, request.interests) - (p.kind === 'food' ? 0 : 0.8 * (seen.get(p.category) ?? 0));
+  // An evening event may take the last sightseeing slot, a little later than usual.
+  const lastSight = [...slots].reverse().find((s) => !s.food);
+  const startOf = (p: Place, slot: { start: string }): string => (slot === lastSight && fixedEvent(p.name)?.part === 'evening' ? suitableStart({ name: p.name }, '00:00') : slot.start);
   const sightSlots = slots.filter((s) => !s.food).length;
 
   return Array.from({ length: request.days }, (_, index) => {
@@ -63,7 +67,7 @@ export const planFromPlaces = (request: PlanRequest, places: Place[]): Day[] => 
     const anchor = sights[0] ?? food[0];
     const date = addDays(request.startDate, index);
     const near = (list: Place[], slot: { start: string; minutes: number }): Place | undefined =>
-      anchor && list.filter((p) => !hoursProblem(slot, p.hours, date)).slice(0, 30).sort((a, b) => kmBetween(anchor, a) - worth(a) - (kmBetween(anchor, b) - worth(b)))[0];
+      anchor && list.filter((p) => { const start = startOf(p, slot); return !eventProblem({ title: p.name, start }) && !hoursProblem({ ...slot, start }, p.hours, date); }).slice(0, 30).sort((a, b) => kmBetween(anchor, a) - worth(a) - (kmBetween(anchor, b) - worth(b)))[0];
     const stops: Stop[] = [];
     for (const slot of slots) {
       if (!slot.food && left === 0) continue;
@@ -75,7 +79,7 @@ export const planFromPlaces = (request: PlanRequest, places: Place[]): Day[] => 
         seen.set(pick.category, (seen.get(pick.category) ?? 0) + 1);
         left -= 1;
       }
-      stops.push(stopFromPlace(pick, slot.start, slot.minutes, roundCost(perStop * (slot.food ? 1.4 : 0.8))));
+      stops.push(stopFromPlace(pick, startOf(pick, slot), Math.min(slot.minutes, fixedEvent(pick.name) ? 60 : slot.minutes), roundCost(perStop * (slot.food ? 1.4 : 0.8))));
     }
     return { date, stops };
   });

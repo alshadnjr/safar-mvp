@@ -21,7 +21,7 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   }
   override render() {
     return this.state.failed
-      ? <main className="page narrow"><h1>This page stopped working</h1><p>Your trips are saved in this browser.</p><p><a className="button" href="/trips">Open your trips</a></p></main>
+      ? <main className="page narrow"><h1>This page stopped working</h1><p>Your trips are saved in this browser.</p><p><a className="button" href={`${import.meta.env.BASE_URL}trips`}>Open your trips</a></p></main>
       : this.props.children;
   }
 }

@@ -176,7 +176,7 @@ npm run test:buttons              # presses every visible control on every scree
 
 | Check | Covers |
 |---|---|
-| 106 unit and API tests | Rain engine, planner, budget, every endpoint, and what happens when a service is down |
+| 129 unit and API tests | Rain engine, events with a fixed hour, planner, budget, every endpoint, and what happens when a service is down |
 | 51 browser tests | The real screens on desktop and phone sizes, in both themes, with an accessibility scan |
 | Every-control run | Presses each visible button and link on 10 screens and checks that nothing breaks |
 
@@ -186,8 +186,11 @@ GitHub runs the first two on every change. The browser tests run the production 
 
 Import the repository in Vercel. `vercel.json` has the settings. Add any keys under Environment Variables, then redeploy.
 
+The same interface is also published on GitHub Pages at https://alshadnjr.github.io/safar-mvp/ by [`pages.yml`](.github/workflows/pages.yml). Pages cannot run a server, so that copy asks the API on Vercel and holds no keys. In a fork, change the addresses in the `build:pages` script and `PAGES_ORIGIN` in `server/app.ts`, then choose **GitHub Actions** under Settings, Pages, Source.
+
 ## Limits
 
+- Events such as an evening aarti are recognised by name and kept in their part of the day. The exact time changes with the season, so check it locally.
 - Places are as good as the open maps of that area. Small towns can be thin, and SAFAR says when they are.
 - Charging points are listed, not checked. SAFAR cannot tell whether a plug is free or working.
 - The forecast reaches about two weeks. Later trips are planned without a rain check until then.

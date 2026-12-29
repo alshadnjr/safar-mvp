@@ -1,3 +1,4 @@
+import { eventProblem, fixedEvent } from '../../shared/events';
 import { stopFromPlace } from '../../shared/planner';
 import { endOf, sortStops, toClock, toMinutes } from '../../shared/time';
 import type { Day, Edit, Place, Stop, Trip } from '../../shared/types';
@@ -16,8 +17,14 @@ export const freeSlot = (day: Day, minutes = 60): string => {
   return toClock(Math.min(clock, 24 * 60 - minutes));
 };
 
+/** An evening event starts in the evening, even when that overlaps something. The plan points overlaps out. */
+const startFor = (day: Day, place: Place): string => {
+  const free = freeSlot(day);
+  return eventProblem({ title: place.name, start: free }) ? fixedEvent(place.name)?.start ?? free : free;
+};
+
 export const addPlace = (tripId: string, dayIndex: number, place: Place): void =>
-  changeTrip(tripId, (t) => mapDay(t, dayIndex, (d) => ({ ...d, stops: sortStops([...d.stops, stopFromPlace(place, freeSlot(d), 60, 0)]) })), `Added ${place.name} to day ${dayIndex + 1}`);
+  changeTrip(tripId, (t) => mapDay(t, dayIndex, (d) => ({ ...d, stops: sortStops([...d.stops, stopFromPlace(place, startFor(d, place), 60, 0)]) })), `Added ${place.name} to day ${dayIndex + 1}`);
 
 export const applyEdits = (trip: Trip, edits: Edit[], places: Place[]): Trip => edits.reduce((t, e) => {
   if (e.op === 'remove') return { ...t, days: t.days.map((d) => ({ ...d, stops: d.stops.filter((s) => s.id !== e.stopId) })) };

@@ -1,0 +1,31 @@
+name: GitHub Pages
+# Publishes the interface at https://alshadnjr.github.io/safar-mvp/.
+# Pages has no server, so this copy calls the API on Vercel, and no key is ever in this build.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck && npm run build:pages
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: dist-pages }
+      - id: publish
+        uses: actions/deploy-pages@v5

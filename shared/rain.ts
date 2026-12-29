@@ -1,3 +1,4 @@
+import { fixedEvent } from './events.js';
 import { hasPoint, kmBetween } from './geo.js';
 import { hoursProblem } from './hours.js';
 import { endOf, sortStops, toMinutes } from './time.js';
@@ -62,7 +63,7 @@ const fits = (stops: Stop[]): boolean => {
 
 /**
  * Keep the stop if possible: first trade times with a stop that is fine in the rain,
- * and only then suggest a real indoor place nearby. Meals and hotels are not traded.
+ * and only then suggest a real indoor place nearby. Meals, hotels and events with their own hour are not traded.
  */
 export const proposeChanges = (day: Day, forecast: DayForecast | undefined, places: Place[], usedPlaceIds: Iterable<string> = []): Proposal[] => {
   if (!forecast) return [];
@@ -75,8 +76,8 @@ export const proposeChanges = (day: Day, forecast: DayForecast | undefined, plac
     const stop = working.find((s) => s.id === id);
     if (!stop || moved.has(id) || !riskFor(stop, forecast)) continue;
 
-    const partner = working.find((other) => {
-      if (other.id === id || moved.has(other.id) || other.kind === 'food' || other.kind === 'stay' || other.spent !== null) return false;
+    const partner = fixedEvent(stop.title) ? undefined : working.find((other) => {
+      if (other.id === id || moved.has(other.id) || other.kind === 'food' || other.kind === 'stay' || other.spent !== null || fixedEvent(other.title)) return false;
       const [a, b] = tradeSlots(stop, other);
       if (riskFor(a, forecast) || riskFor(b, forecast)) return false;
       if (hoursProblem(a, a.hours, day.date) || hoursProblem(b, b.hours, day.date)) return false;

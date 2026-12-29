@@ -25,12 +25,24 @@ const limit = (perMinute: number) => rateLimit({
   message: { error: { code: 'too_many', message: 'Too many requests. Wait a minute and try again.' } } satisfies ApiError,
 });
 
+/** The copy of the site on GitHub Pages. It has no server of its own, so it asks this one. */
+const PAGES_ORIGIN = 'https://alshadnjr.github.io';
+
 const pointQuery = z.object({ lat: z.coerce.number(), lon: z.coerce.number() }).pipe(pointSchema);
 
 export const createApp = () => {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
+  // One fixed value, not an echo of the caller, so cached answers are right for everybody.
+  app.use('/api', (req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', PAGES_ORIGIN);
+    if (req.method !== 'OPTIONS') return next();
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Max-Age', '86400');
+    res.status(204).end();
+  });
   app.use(express.json({ limit: '300kb' }));
   // Roomy, because a whole hall can share one address at an event.
   app.use('/api', limit(600));
